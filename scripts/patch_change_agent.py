@@ -59,7 +59,7 @@ def patch_encoder(path: Path) -> None:
     text = text.replace("torch.arange(w).cuda()", "torch.arange(w, device=x.device)")
     if not text.endswith("\n"):
         text += "\n"
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def patch_decoder(path: Path) -> None:
@@ -81,7 +81,7 @@ def patch_decoder(path: Path) -> None:
     active_cuda = [line for line in text.splitlines() if ".cuda()" in line and not line.lstrip().startswith("#")]
     if active_cuda:
         raise RuntimeError(f"active CUDA calls remain in {path}: {active_cuda}")
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def patch_segformer(path: Path) -> None:
@@ -141,7 +141,7 @@ class DropPath(nn.Module):
         text = text.replace(old, new)
     if not text.endswith("\n"):
         text += "\n"
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def main() -> int:

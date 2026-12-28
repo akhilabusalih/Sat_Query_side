@@ -16,6 +16,10 @@ __pycache__/
 *.key
 credentials*.json
 secrets/
+.streamlit/secrets.toml
+*.p12
+*.pfx
+*.pgpass
 
 # Model artifacts and caches
 weights/
@@ -28,6 +32,8 @@ models_ckpt/
 *.safetensors
 .cache/
 .huggingface/
+*.gguf
+*.part
 
 # Data and generated artifacts
 data/
@@ -38,6 +44,19 @@ predict_result/
 tmp_dir/
 *.tif
 *.tiff
+/storage/
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+*.dump
+*.log
+
+# Installed tooling and generated project maps (keep skills-lock.json)
+/.agents/skills/
+/graphify-out/
+/node_modules/
+/dist/
 
 # Editors and operating systems
 .DS_Store

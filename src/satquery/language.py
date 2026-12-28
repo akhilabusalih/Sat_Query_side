@@ -404,9 +404,14 @@ def interpret_request(
         "when its boolean is false. named_location must be the shortest exact geographic place name "
         "explicitly requested by the user, or null when no different/named place is written. Words "
         "like here and this area are not named locations. Never invent years or coordinates. "
-        "Examples: 'vegetation here from 2021 to 2025' means vegetation true and cover/tree false. "
-        "'infrastructure from 2023 to 2025' means construction true and roads true. "
-        "'vegetation cover and tree count' means cover true and tree count true, not greenness. "
+        "Fill each evidence field with the actual matching words before deciding its boolean. "
+        "Extract every explicit year and intent even when the request names a location or asks "
+        "for vegetation cover or tree counts. Construction alone never implies roads. "
+        "For 'vegetation and infrastructure here', use vegetation_evidence: "
+        "'vegetation', construction_evidence: 'infrastructure', roads_evidence: 'infrastructure', "
+        "and boundary_evidence: 'here'. For 'vegetation cover and tree count', use "
+        "vegetation_cover_evidence: 'vegetation cover', tree_count_evidence: 'tree count', "
+        "and vegetation_evidence: null. "
         "Return only the required schema."
     )
     value, runtime = provider.structured_chat(

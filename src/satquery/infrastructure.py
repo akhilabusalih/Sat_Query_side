@@ -133,7 +133,9 @@ def interpret_infrastructure_request(
         "when the user asks how many, a count, a number, added/new instances, or removed instances. "
         "Set spatial_description_requested when the user asks where a change occurred or requests "
         "a named/relative location. For every true boolean return the shortest exact supporting "
-        "quote from the user in its evidence field. Evidence must be null for false booleans. Do "
+        "quote from the user in its evidence field, with no added quotation marks. For 'building "
+        "and road changes', use building_evidence: 'building' and road_evidence: 'road'. "
+        "Evidence must be null for false booleans. Do "
         "not infer dates, counts, objects, locations, or findings. Return only the required schema."
     )
     value, runtime = provider.structured_chat(

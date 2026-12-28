@@ -9,7 +9,6 @@ import json
 import os
 import platform
 import re
-import resource
 import subprocess
 import sys
 import textwrap
@@ -21,6 +20,9 @@ from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 from PIL import Image, ImageDraw, UnidentifiedImageError
+
+if sys.platform != "win32":
+    import resource
 
 
 IMAGE_SIZE = (256, 256)
@@ -166,7 +168,9 @@ def make_comparison(
     return canvas
 
 
-def process_peak_rss_bytes() -> int:
+def process_peak_rss_bytes() -> int | None:
+    if sys.platform == "win32":
+        return None
     value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return int(value if sys.platform == "darwin" else value * 1024)
 

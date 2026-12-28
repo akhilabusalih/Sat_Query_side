@@ -1,0 +1,460 @@
+# SatQuery AI (GeoLens) — Repository Instructions
+
+## Project purpose
+
+SatQuery AI is an academic project inspired by the Smart India Hackathon SatQuery problem. The goal is an extensible geospatial analysis platform where people can ask questions about satellite imagery and geographic data in natural language. GeoLens is the current working prototype. Vegetation and infrastructure change detection are the first demonstrations of a broader platform.
+
+Act as a critical technical collaborator: inspect the implementation before making assumptions, challenge unsupported claims, and prefer maintainable, reproducible solutions over unnecessary complexity.
+
+## Product direction for future conversations
+
+This section records the owner's intent from the master blueprint, the conversation history discussion and the December 2026 project memory and architecture notes. Use it as context when a new chat starts. The architecture and entry points below describe the current build. Treat proposed designs as discussion material and wait for an explicit implementation request before changing the project.
+
+### Established goals
+
+- Start with the user's question in one conversation alongside an interactive globe or map. Let the user select or confirm a region, provide imagery when needed and see the relevant maps, comparisons, charts and evidence. The system should determine which capabilities fit the question. Today GeoLens asks the user to choose one of two workflows first.
+- Keep the first release local and single-user. Support multiple independent chats that survive restarts. Reopening a chat should restore its messages, confirmed area of interest (AOI), dates, map position, active layers and saved results without rerunning analysis. Use structured context and prior run IDs for follow-ups. Accounts, authentication and multi-user permissions come later.
+- Keep conversation history, execution records and operational audit events linked by stable IDs. The teacher requested traceability for reviewing possible misuse. Record requests, validated parameters, datasets, tool and model versions, timestamps, outcomes, errors, blocked or cancelled actions, exports and artifact references. Protect audit records from ordinary modification. Exclude secrets and private model reasoning. A local actor ID establishes what happened on the installation. Identifying a person requires authentication.
+- Use specialized agents for tasks such as acquisition, preprocessing, analysis, validation, visualization and reporting. One deterministic orchestrator can coordinate these workers in a modular application. A skill defines a procedure and scientific checks, a tool performs an operation, and a plugin packages capabilities. Use a trusted registry with typed inputs and outputs, versions, dependencies, permissions and resource limits.
+- Limit LLM use to interpreting questions, clarifying ambiguity and explaining verified evidence. Use rules or templates where sufficient. The backend validates plans, executes approved operations and supplies measurements. Tie each factual claim to its run and evidence. Show missing observations, uncertainty and unsupported branches explicitly.
+
+### Intended user experience
+
+For “Compare vegetation loss and infrastructure growth in Aluva between 2020 and 2025,” confirm the boundary, distinguish greenness from vegetation area and clarify endpoint comparison versus annual trend. Check suitable imagery for each branch. Present the plan for approval. If only NDVI is supported, offer a greenness comparison and explain what the other requests require. For “What about roads in the same area?” reuse the confirmed boundary and check the new imagery requirements. Preserve earlier results and invalidate dependent state when inputs change.
+
+### Proposals and open decisions
+
+- The leading storage proposal is one PostgreSQL server with PostGIS and JSONB, plus local files for imagery, weights and generated artifacts. Link files by ID, path, checksum and provenance. Share source imagery across runs and distinguish temporary caches from retained evidence. SQLite remains an option. Redis, object storage and vector search are optional later additions.
+- Keep Python for existing scientific libraries, inference and integration. Profile retrieval, preprocessing, inference, rendering, memory and data transfers before considering Rust for measured bottlenecks. Prioritize bounded execution and resource scheduling on the development laptop.
+- The exact frontend, globe library, agent boundaries, plugin API, storage choice, retention rules, imagery access, thresholds, evaluation targets and SIH deliverables remain open. Gemini is an optional API candidate. CKCD is a research option for semantic transitions that requires independent evaluation before adoption.
+
+## Project discussion log
+
+### 01 — Extension-first vision
+
+- The owner wants SatQuery to be an AI agent for orchestrating geospatial tools. Every user-facing capability should be available as an extension, including the existing vegetation and infrastructure workflows. A new chat should start from the question and the available capabilities.
+- The academic contribution is how the agent selects, combines and checks tools, then explains the evidence on a map. Credit Change-Agent MCI as an upstream pretrained model. The team evaluated the installed checkpoint and integrated it locally. The SIH inspiration is established. Confirm the official problem statement, deliverables and evaluation criteria before fixing scope. Peer projects cite SIH26167.
+- Treat the master blueprint, project memory, architecture notes and conversation-history discussion as design context. This log records later clarifications. Keep proposed features distinct from verified behavior and ask for explicit implementation approval.
+
+### 02 — How the agent should use extensions
+
+- An **extension** packages a capability for discovery through a trusted registry. A **skill** describes when to use it, required inputs, scientific rules, checks and interpretation limits. A **tool** performs a concrete operation. A **model** can be one dependency of a tool. A **workflow** connects compatible steps.
+- Each extension should declare its supported questions, input and output schemas, version, dependencies, permissions, resource needs, quality checks and available visualizations. Use the same contract for built-in and future extensions. Start with trusted local packages. The packaging format and integration protocol remain open.
+- The agent should read the question and confirmed context, identify relevant skills, check prerequisites, ask focused questions and present a plan for approval. The backend should validate the selection against registered capabilities, coordinate specialized workers and record each attempt. Keep execution bounded and cancellable. Reject arbitrary code and unregistered tool calls.
+- Use one deterministic orchestrator with specialized workers for location, acquisition, preprocessing, analysis, validation, visualization and reporting. A simple question may need one predefined workflow. A mixed question may need several branches. Keep valid partial results and explain blocked branches. Record why a retry or replan happened. Ask before changing dates, provider, cost or scope.
+- Return a direct answer with the relevant highlighted changes, before/after images, overlays, legends, charts, actual observation dates, coverage, limitations and evidence links. Use registered display components. Keep predictions, measurements, user assertions and interpretation identifiable.
+- A proposed demonstration of extensibility is to register a new capability, ask for it in ordinary language and show the agent finding and executing it without editing the core router. Compare with a fixed workflow using task completion, recovery, unnecessary calls, latency, memory, scientific accuracy and effort to add the capability.
+
+### 03 — Chat, map and timeline
+
+- Aim for a single workspace with chat on one side and an interactive map or globe on the other. The owner wants familiar map navigation, place search and follow-ups. The frontend and map library are open choices. Use basemaps for navigation and separately sourced, licensed imagery for analysis.
+- Let users draw a rectangle or polygon, or type a place such as Alappuzha. Resolve names through a geocoder or boundary source, show alternatives such as town versus district and zoom to the selected place. Nominatim is a candidate. A search bounding box frames the view. Confirm the exact analysis boundary before fetching imagery. Keep the current 25 km² limit as an initial policy.
+- Keep the confirmed area fixed across dates. Search by area, time, sensor, resolution and quality. Show available acquisitions and missing periods. Clarify endpoints versus annual comparisons. Retrieve relevant windows, verify alignment and common coverage, and record actual acquisition dates separately from requested dates. Preserve gaps and avoid implying an exact event date.
+- For larger high-resolution areas, a proposed infrastructure workflow uses matching overlapping 256 × 256 tiles on a common grid, then stitches predictions and clips to the selected area. At LEVIR-MCI's 0.5 m pixel spacing each tile covers 128 × 128 m. Check registration, edge effects and overlap before using this approach. Keep ungeoreferenced uploads in pixel coordinates.
+- A timeline slider could display the source images and change layers for each interval. Reuse the confirmed area for “What about roads here?” and recheck imagery suitability. For “What about 2024?” clarify which date changes. Invalidate stale plans and retain the earlier conversation and evidence.
+
+### 04 — Initial and future capabilities
+
+- **Vegetation greenness** uses Sentinel-2 red and near-infrared reflectance, scene classification masks and NDVI. The existing historical runner supports two to five annual observations. A 2020–2025 annual request spans six years. Offer an explicit endpoint workflow or ask for a shorter range. Vegetation cover, hectares lost and tree counts need independently validated methods.
+- **Infrastructure change** uses aligned, suitable RGB pairs. MCI predicts background, road change and building change. It has no car or parked-vehicle class. A road can be present in both images and have no predicted change. Construction, removal and widening require directional evidence, such as validated road footprints for each date.
+- **Automatic infrastructure imagery** remains conditional. The checked open sources did not establish a suitable Alappuzha 2023–2025 pair. Sentinel-2's 10 m bands cannot supply the detail needed for this MCI use. Planet SkySat is a candidate pending archive coverage, access, licensing and cost checks. Offer aligned uploads when suitable imagery is unavailable. A proposed pilot uses one small area with three verified dates.
+- **3D visualization** is the owner's example of a future extension. A website reportedly creates a 3D model from a position. Its identity, API, terms, coverage and output provenance are unknown. Check these with the owner before integration. Use confirmed coordinates and label the 3D source and date. A generated scene alone cannot establish historical change.
+- Example request for a future demo: “What changed in this part of Alappuzha from 2020 to 2025? Highlight the changes and show the area in 3D.” Resolve the metric and dates, check imagery per branch, display supported layers and explain missing evidence.
+- Future skills may cover water, floods, terrain, spatial statistics, land-cover transitions and exports. CKCD remains a research candidate. Check licensing, weights, resolution, memory and independent accuracy before adopting any model.
+
+### 05 — History and accountability
+
+- Start with one local workspace and independent conversations. Save the originating message, confirmed area, dates, map camera, layers, selected artifacts, plan and run IDs. Reopen prior results after restart without recomputation. Supply only relevant structured context to the LLM.
+- Keep operational history linked to conversations, including rejected requests, tool failures, cancellations, exports and source references. Protect audit records from ordinary edits. The teacher requested this history to investigate misuse. A fixed local actor identifies the installation. Individual attribution requires later authentication.
+- PostgreSQL with PostGIS and JSONB plus local files is the leading proposal. SQLite remains an option. Keep durable evidence distinct from disposable caches. Retention, deletion, access controls and backup policy still need agreement.
+
+### 06 — Local verification and performance
+
+- The December 2026 Windows run used the project virtual environment, Python 3.14.5, PyTorch 2.14.1+cpu and Ollama with `GEOLENS_OLLAMA_MODEL=qwen3.5:4b`. All 73 unit tests passed. The independent live compatibility run passed 11 of 13 cases. Mixed vegetation/construction and vegetation-cover requests failed evidence validation. Recheck before relying on those results.
+- The laptop has an i5-12500H, 16 GB RAM and RTX 3050 with 4 GB VRAM. Sampled peaks across verification were 13.05 GiB RAM and 2,802 MiB VRAM. Keep MCI on CPU and schedule heavy inference to avoid GPU contention. The application loads MCI directly through PyTorch. Ollama serves the language model over loopback HTTP.
+- The Alappuzha 2021–2025 run produced four usable years and 37,316 common-valid pixels. The only 2022 candidate failed coverage. Longer GDAL timeouts and serialized reads helped recover truncated downloads. See `outputs/geolens/historical/run-20261221T113039086468Z-4794be84d3/run.json`. The assistant audit incorrectly said success for this partial result.
+- The original house demo used one predefined pair in both CLI and UI tests. The model processed supplied pixels. The identical-image control returned no change. A synthetic strip produced road predictions and some false building predictions. A real labelled road example, `test_001639.png`, reached 88.36% road IoU. Use the full test split for benchmark claims.
+- The verified LEVIR-MCI ZIP and extracted dataset are local under `datasets/LEVIR-MCI/`. The installed checkpoint is `weights/MCI_model.pth`; the pinned upstream code and auxiliary weights are under `.cache/upstream/change-agent/`. These paths and generated results are ignored by Git.
+- The full 1,929-pair LEVIR-MCI test used 126,418,944 pixels. Reference values were 0, 128 and 255 for background, road and building. The color masks used yellow for roads despite the dataset README describing blue. Both mask versions agreed pixel for pixel. The model flagged some change in 95 of 953 unchanged pairs.
+
+| LEVIR-MCI test class | Pixel precision | Recall | F1 | IoU |
+| --- | ---: | ---: | ---: | ---: |
+| Road change | 90.96% | 86.36% | 88.60% | 79.54% |
+| Building change | 90.65% | 89.57% | 90.11% | 82.00% |
+
+- These are pooled pixel metrics for this benchmark. Local geographical accuracy remains unverified. See `outputs/verification/levir-mci-test/metrics.json`, `test_pairs.csv` in the same folder and `outputs/verification/evaluate_levir_test.py`.
+- The six-thread CPU evaluation took 571.3 seconds including file reads, label checks, preprocessing, inference and scoring. Profile each stage on cold and warm caches before moving code to Rust. Test bounded batching, windowed reads and reuse first. Tile preparation and stitching are possible Rust candidates if profiling identifies bottlenecks. A language change alone does not improve algorithmic complexity.
+
+### 07 — Lessons from other SIH projects
+
+- The review covered supplied exports and public source. The external projects were not executed. [Ayushnot41](https://github.com/Ayushnot41/Satquery-Ai) illustrates specialized workers, place search and execution traces. Its reviewed paths include demo imagery, coordinate-derived spectral values and a Siamese inference path without trained weight loading.
+- [krishpr07](https://github.com/krishpr07/SatQuery-AI) illustrates chat-driven tool selection. Its change tool uses structural similarity and its benchmark script prints fixed scores. [satquery-banana](https://github.com/Anindya-Dev/satquery-banana) illustrates geocoding, catalogue search and raster windows. Its mock fallback and undated previews require caution.
+- For SatQuery, connect place search to the existing Earth Search workflow and show the actual observations behind every result. Keep demo fixtures clearly labelled and never substitute them for missing imagery or failed analysis.
+
+## Working rules
+
+- Read the relevant source, tests, and documentation before changing behavior. Check Git status and preserve unrelated and uncommitted work.
+- Do not install dependencies, download models or datasets, run destructive commands, or commit/push changes without the user's approval.
+- Make small, focused changes. Preserve existing working workflows unless an agreed requirement changes them.
+- Never fabricate test results, model performance, imagery provenance, or implementation details. Distinguish code inspection, reported historical results, and newly executed verification.
+- Preserve local-only defaults for the LLM and Streamlit server. Do not introduce paid APIs, credentials, remote LLM services, or heavyweight frameworks without agreement.
+- Keep weights, upstream checkouts, generated outputs, data caches, virtual environments, and secrets out of Git. Do not redistribute samples with unresolved permissions.
+
+## Current architecture and entry points
+
+The current UI exposes exactly two workflows: Buildings and infrastructure (uploaded RGB image pair) and Vegetation history (historical Sentinel-2 NDVI). They have different imagery requirements and must not be treated as interchangeable.
+
+| Path | Responsibility |
+| --- | --- |
+| `app.py` | Streamlit UI, map interaction, session state, explicit run actions, results |
+| `src/satquery/change_agent.py` | Pinned Change-Agent MCI model loading, inference, masks, caption, provenance |
+| `src/satquery/geolens.py` | Bounded uploads, explicit RGB preparation, unique run directories, result validation |
+| `src/satquery/infrastructure.py` | Uploaded-pair intent, dates, fingerprints, deterministic responses and audit |
+| `src/satquery/historical.py` | AOI validation, Earth Search STAC, grids, raster caching, annual NDVI comparisons |
+| `src/satquery/language.py` | Loopback Ollama, structured interpretation, validated tool plans, execution, evidence-bound answers |
+| `src/satquery/vegetation.py` | Prepared two-date reflectance/NDVI processing and shared numerical/rendering helpers |
+| `configs/` | Example and pinned real two-date vegetation configurations |
+| `scripts/` | Environment/LLM checks, preparation scripts and CLI entry points |
+| `tests/` | Unittest regression tests; add focused tests with behavior changes |
+
+The prepared two-date vegetation comparison remains supported through `scripts/run_vegetation_comparison.py`, even though it is no longer a separate UI mode. Historical CLI entry point: `scripts/run_historical_demo.py`. MCI CLI entry point: `scripts/run_change_agent.py`.
+
+Read `README.md`, `docs/PROJECT_STATUS.md`, `docs/v1-scope.md`, `docs/model-feasibility.md`, and `docs/vegetation-analysis.md` as context, not proof that each capability currently works.
+
+## Environment and verification
+
+Use the project-local Python environment. The earlier macOS ARM64/Python 3.11 baseline and the Windows run above are historical results. Verify the actual interpreter and dependencies. The Windows import and patch line endings were addressed locally. The preparation shell script still uses POSIX commands.
+
+From the repository root, on Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/check_environment.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+On macOS/Linux, use `.venv/bin/python` instead. Direct dependencies are documented in `requirements.in`. The default local model is `qwen3:8b` via Ollama; `scripts/check_llm.py` makes real local structured-output requests and requires a running service/model. The preparation scripts download or write assets and must not be invoked without approval.
+
+The 73 test definitions at the October 2026 baseline cover contracts, numerical fixtures, caching, state and language validation. Recount and rerun as the suite changes. Synthetic tests and successful inference are not evidence of geographical or ecological accuracy. When runtime checks cannot be performed, clearly state why.
+
+## Scientific and model safeguards
+
+- Keep LLM interpretation separate from numerical calculations and model inference. The LLM must not invent coordinates, dates, counts, imagery, measurements or unsupported findings.
+- MCI requires a suitable, already aligned 256 x 256 RGB pair. Resizing is not registration or improved ground resolution. Never feed upsampled Sentinel-2 imagery into MCI to claim individual building or road changes.
+- MCI class predictions and pixel fractions are not verified changes, object counts, area or accuracy. Its caption is a separate model output, not mask-derived evidence.
+- Calculate NDVI from red and NIR surface reflectance with validated provider-specific scale/offset. Avoid double application of BOA offsets. Do not use ordinary RGB as NDVI input.
+- Maintain CRS, affine grid, acquisition dates, quality masks and exact AOI provenance. Use appropriate continuous/categorical resampling. Distinguish common-valid, annual-valid and pair-valid populations.
+- NDVI differences indicate changes in the index, not vegetation extent, tree counts, health, deforestation, cause or statistical significance. Preserve missing observations and withhold conclusions when coverage or numerical validity is insufficient.
+- Use independent, licensed reference data for scientific evaluation. Report class-wise metrics and limitations rather than claiming model accuracy from demonstration images.
+
+## Agentic design
+
+The current system uses human-approved workflows. The historical planner executes NDVI and records unsupported intents. The uploaded-pair handler runs MCI separately. Streamlit session state holds the active conversation and map context, and run artifacts are saved locally.
+
+For future work, use predefined workflows for simple requests and compose compatible steps for complex requests. Validate inputs, dependencies and evidence, bound retries, support cancellation and ask for approval before changing scope. Evaluate specialized workers against simpler workflows using task completion, recovery, unnecessary calls, latency, memory and scientific accuracy.
+
+## Development priorities
+
+1. Recheck the Windows baseline when changing behavior. Preserve both working analysis engines.
+2. Address analytical reliability: final annual and pairwise coverage, empty overlap, status propagation, LLM-independent fallbacks, STAC pagination/candidate recovery, and cache provenance.
+3. Establish scientific evaluation using appropriate independent data and explicit metrics.
+4. Define extension contracts and connect the existing tools to a shared planner, persistent conversation history and map workspace. Add bounded adaptive planning and clarification.
+5. Expand geographical capabilities only when suitable imagery, licensing, validation and academic requirements justify them.
+
+Keep `README.md` and technical documentation aligned with actual behavior when changing public interfaces or supported capabilities.
+
+## Ongoing project log
+
+**Standing instruction for every SatQuery conversation** — Before finishing a turn, append new project updates at the very end of this file. Do this for discussions, research, reviews, experiments and implementation. The owner has authorized these log updates without a separate reminder. Implementation still requires an explicit request.
+
+- Continue the numbering from the last entry. Use the date when known and a short topic heading. Keep earlier entries in order. If a finding or decision changes, append a correction that references the earlier entry.
+- Record each meaningful action and what we learned in concise bullets. Capture the owner's intent, decisions and reasons, proposals still under discussion, files changed, checks performed, results, failures, blockers and open questions as applicable.
+- Distinguish discussion, code inspection, reported evidence and newly executed verification. Link to relevant source files, run records or external references. Record the scope of any measurements.
+- Keep entries focused on new information. Omit repeated material, routine tool output, credentials, private data and hidden reasoning. Skip an entry when a turn adds no project information.
+- Read the latest entries when resuming the project. Use the newest explicit owner decision when it supersedes an earlier proposal. Preserve the history so a new chat can follow how the project evolved.
+
+### 08 — Ongoing record across conversations
+
+- The owner requested an append-only record of new ideas, discoveries, decisions, actions and lessons after each substantive discussion or work session. Entries 01–07 summarize the earlier discussions. Future updates continue here in chronological order.
+- Added this standing instruction to `AGENTS.md` so future chats can maintain the record. This was a documentation update only.
+
+### 09 — 2026-12-27 — Framework discussion
+
+- Inspected `app.py` imports and `requirements.in` to confirm the Streamlit and Folium prototype. Proposed a Python orchestrator and extension registry first, then FastAPI, React with TypeScript and MapLibre GL JS for the shared workspace. Start with a saved, reopenable NDVI run and then integrate MCI through the same contract.
+- Framework choices remain proposals. No application changes or runtime tests.
+
+### 10 — 2026-12-27 — Chat-first delivery and hybrid backend
+
+- The owner selected Python/FastAPI plus Rust for the backend and proposed starting with chat and history. Refines entry 09. Recommend building persistent chat and map restoration first alongside a minimal extension contract, then connecting NDVI and MCI. Select Rust operations by profiling and compare outputs and end-to-end timings.
+- Inspected session state in `app.py` and run record handling in `historical.py`. Proposed PostgreSQL with PostGIS, JSONB and local artifacts. [Supabase Auth](https://supabase.com/docs/guides/auth) is a possible later account service. Database and auth choices remain open. No application changes or benchmarks.
+
+### 11 — 2026-12-27 — Chat interface first
+
+- Owner narrowed entries 09–10 to application foundation and chat. Start with the standalone chat interface, connect persistence and model later, and defer map and geospatial integration. Use /graphify after each task to keep the project map current.
+- Queried the existing Graphify index. Proposed a React chat feature with a replaceable data source. Supabase could supply PostgreSQL and Auth together with PostGIS enabled later. Hosting and accounts remain undecided. Discussion only.
+
+### 12 — 2026-12-27 — Adding Supabase Auth later
+
+- Discussed keeping local PostgreSQL while adding [Supabase Auth](https://supabase.com/docs/guides/auth/jwts) independently. Proposed stable internal owner IDs, owner-scoped chat queries and a single FastAPI identity dependency. Explicitly assign existing chats during onboarding and preserve original audit actors.
+- [Database migration](https://supabase.com/docs/guides/platform/migrating-to-supabase/postgres) remains optional. No provider decision or implementation.
+
+### 13 — 2026-12-27 — Chat architecture and repository layout
+
+- Owner chose local PostgreSQL now and Supabase later. This resolves the provider direction in entry 12. Database hosting migration remains separate from adding Auth.
+- Recorded the target layout and delivery checks in [docs/architecture.md](docs/architecture.md). Use a React frontend and one FastAPI backend in `src/satquery/server/` to preserve existing Python entry points. Start with two independent in-memory chats. No scaffolding, installation or runtime changes.
+
+### 14 — 2026-12-27 — Chat workspace design discussion
+
+- Proposed a collapsible history sidebar, centered new-chat prompt and bottom composer during conversations. Create history entries on first send, preserve drafts and scroll position per chat, and label temporary sessions. Visual direction and behavior await owner feedback. No UI code.
+
+### 15 — 2026-12-27 — Three welcome screen mockups
+
+- Generated [left history](docs/mockups/chat-1.png), [recent chats below](docs/mockups/chat-2.png) and [right history](docs/mockups/chat-3.png) for comparison. The third shows a redundant empty state. Sample prompts and history are illustrative. No layout selected or UI implemented.
+
+### 16 — 2026-12-27 — Blue globe theme pair
+
+- Interpreted the owner's blue-black preference as the globe design. Created [dark](docs/mockups/chat-4-dark.png) and [light](docs/mockups/chat-4-light.png) welcome mockups with history consolidated on the left and a top-right theme switch. Static design review only.
+
+### 17 — 2026-12-27 — Natural Earth and sunlight
+
+- Owner liked iteration 4 and requested research before redesign. Keep the cropped horizon, replace the wireframe with a rotating natural-color Earth and add sunlight in both themes while limiting processing.
+- Proposed a welcome-only [Three.js sphere with ocean highlights](https://threejs.org/docs/pages/MeshPhongMaterial.html), a [NASA composite](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/), fixed lighting, drag, pause and static fallback. Frame budget requires laptop testing.
+- Calculated text contrast for navy/cyan and cool white/deep teal themes (16.39 and 13.83 to 1 for primary text). [Color psychology review](https://pubmed.ncbi.nlm.nih.gov/23808916/) supports caution about universal recommendations. Research only.
+
+### 18 — 2026-12-27 — Hairline skills
+
+- Installed project-local hairline-create and hairline-adopt from [Hairline](https://github.com/lucasmarkes/hairline/tree/034f4bf9902c6adcf3cf39d82f85e6010cb4e094/skills) with MIT notices. The line-only rules suit a stylized globe or orbital logo. Keep the textured Earth proposal for realistic reflections.
+- Inspected helper scripts. Preview via look.mjs can install playwright-core into a cache, so check approval before running it. No preview, runtime package installation or performance test.
+
+### 19 — 2026-12-27 — Resource-first welcome screen
+
+- Owner prioritizes low resource use over optional rotation. Default to static globe artwork in both themes for the first build, following iteration 4. Defer the animation proposals in entries 17–18. No runtime costs were measured or application changes made.
+
+### 20 — 2026-12-27 — Correction to 19, rotating wireframe Earth
+
+- Owner wants rotation retained on the blue line-based globe from iteration 4 in both themes. Keep the cropped horizon and refine blue shades. Omit photorealistic textures, sunlight and reflections. Aim for low rendering cost and verify by profiling before claiming savings. Design clarification only.
+
+### 21 — 2026-12-27 — Active conversation concept
+
+- Proposed keeping the sidebar stable, stopping the welcome globe on first send, and anchoring the composer below a centered thread. Use right-aligned user bubbles, open assistant text, removable file previews and collapsible progress backed by real task events. Design discussion only.
+
+### 22 — 2026-12-27 — Activity sidebar and local dictation
+
+- Owner refined entry 21. Keep one short current status inline. More details opens a right sidebar for the selected response's actual task events. Exclude private reasoning. Owner wants local voice typing into an editable draft.
+- Reviewed [SYSTRAN faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [OpenAI Whisper](https://github.com/openai/whisper). Propose testing multilingual base on CPU INT8 with English, Malayalam and mixed place names. Project Python 3.14.5 has neither Whisper package nor CTranslate2. No installation, recordings or performance tests.
+
+### 23 — 2026-12-27 — Active chat mockups
+
+- Generated [inline status](docs/mockups/active-chat.png), [activity drawer](docs/mockups/active-details.png) and [voice recording](docs/mockups/active-voice.png) in dark mode. The generated composer omits the planned attachment control. All thumbnails and processing states are illustrative. No analysis, recording or implementation.
+
+### 24 — 2026-12-27 — Compact live dictation
+
+- Owner replaced entry 23's large waveform with [live transcript above a thin monochrome waveform](docs/mockups/live-dictation.png) inside the normal composer. Confirm should leave an editable draft. Static mockup only. Local partial transcription latency remains untested.
+
+### 25 — 2026-12-27 — Design approved for build
+
+- Owner approved the design through compact live dictation. Consolidated the decisions, five visual references, build sequence and checks in [docs/architecture.md](docs/architecture.md). Begin with independent temporary chats in both themes when the owner starts the build. Renderer and speech performance remain unverified. Documentation only.
+
+### 26 — 2026-12-27 — Frontend foundation
+
+- Owner authorized local npm dependencies. Added [React preview](frontend/src/app/App.tsx), Tailwind, Lucide, local CVA button, stylized Canvas globe with pause and drag, search and temporary chat drafts. README covers startup. No GeoLens changes, backend or model integration.
+- Node 24 production build and two session tests passed. Sandbox dev server timed out in the browser. Verified two chats, theme switching and draft restoration via loopback production preview on port 4173. Globe resource use remains unmeasured.
+
+### 27 — 2026-12-27 — Welcome screen visual refinement
+
+- Reworked frontend App.tsx, style.css and Globe.tsx after the owner flagged the hard cutoff. Moved glow to the page, softened globe edges, added decorative dotted land and orbital detail, translucent controls and a responsive layout.
+- Both frontend tests and production build passed. Verified the existing port 4173 preview at 1107 × 639 in light and dark themes without the inner scrollbar. No new dependencies. Rendering cost remains unmeasured.
+
+### 28 — 2026-12-27 — Taste skills
+
+- Installed both [Taste Skill](https://github.com/Leonxlnx/taste-skill) skills locally for Codex with npx. Verified design-taste-frontend and taste-copywriting manifests under .agents/skills and the new skills-lock.json. No UI changes.
+
+### 29 — 2026-12-27 — Emil Kowalski skills
+
+- Installed [emilkowalski/skills](https://github.com/emilkowalski/skills) with skills@latest for project-local Codex use. Verified all 17 lockfile entries have SKILL.md manifests under .agents/skills. No application changes.
+
+### 30 — 2026-12-27 — React workspace redesign
+
+- Applied Taste, Emil motion and manual Impeccable guidance to the React preview. Updated App.tsx, Globe.tsx and style.css. Recorded the atlas typography, motion and responsive choices in DESIGN.md. Cached decorative land samples, added Ctrl+K search and keyboard dismissal. No dependencies added.
+- Production build and two frontend tests passed. Inspected dark desktop and light mobile layouts, long messages, keyboard focus and empty search in the production preview. Impeccable's native engine was unavailable in the sandbox. No automated accessibility certification or performance measurements.
+
+### 31 — 2026-12-27 — Compact composer
+
+- Replaced the two-row composer in App.tsx and style.css with a 54 px single-line bar, local file picker, mic and send. Updated session.ts to retain files per draft and message. Mic explains that dictation is pending. README updated.
+- Production build and three frontend tests passed. Checked the welcome screen, prompt insertion, send and voice notice in the browser. File selection through the native dialog was not exercised.
+
+### 32 — 2026-12-27 — Orbiting satellites and station
+
+- Replaced the static dot in Globe.tsx with two opposing SVG satellite passes and a larger station on separate 24, 31 and 47 second loops. Updated style.css for both themes. The icons are decorative. Shared pause, hidden-tab handling and reduced motion apply.
+- Production build and three existing session tests passed. Observed motion in the browser and checked pause and resume and both themes. Resource use was not benchmarked.
+
+### 33 — 2026-12-28 — Ollama connection and UI logging
+
+- Owner requested brainstorming before integration and wants a dedicated log folder covering UI activity too. Proposed correlated JSON Lines files for UI, API and model events, separate PostgreSQL conversation history and protected audit events. Event scope and retention remain open.
+- Inspected frontend/src/app/App.tsx and frontend/src/features/chat/session.ts. Send updates in-memory state. Keep src/satquery/language.py structured analysis separate from planned FastAPI chat streaming. Local ollama list confirmed qwen3.5:4b (3.3 GB) outside the sandbox. No generation test, downloads or application changes.
+
+### 34 — 2026-12-28 — Dictation, attachments and Qwen
+
+- Owner confirmed Qwen as primary chat model and Whisper for speech-to-text only. Proposed one editable composer, temporary audio, validated local attachments linked by ID and explicit Send. Route files by task and log processing outcomes without duplicating content.
+- Inspected App.tsx, docs/architecture.md and geolens.py. Files remain browser-local and mic shows a notice. The project environment lacks whisper, faster_whisper and ctranslate2. No installation, inference or application edits.
+- Entry 33 Graphify refresh reported worker failures. Existing index queries still work, freshness unverified.
+
+### 35 — 2026-12-28 — Multilingual Whisper selection
+
+- Owner requires a multilingual large-family checkpoint and reproducible teammate setup. Compared [OpenAI Whisper](https://github.com/openai/whisper#available-models-and-languages) large-v3 and turbo. Recommend turbo for dictation pending owner selection and local Malayalam testing. Both reference VRAM estimates exceed 4 GB.
+- Found existing weights/whisper/base.pt and untracked scripts/prepare_whisper.py targeting Base only. Propose sharing a pinned downloader with checksum verification while keeping weights ignored. No downloads or inference.
+
+### 36 — 2026-12-28 — Medium versus Turbo on 4 GB VRAM
+
+- Owner reopened Medium as a multilingual option. Verified RTX 3050 Laptop 4096 MiB and project PyTorch 2.14.1+cpu. [OpenAI estimates](https://github.com/openai/whisper#available-models-and-languages) exceed VRAM for both Medium and Turbo. Proposed testing [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) Turbo CPU INT8 with Qwen resident. Model and runtime undecided. No downloads or benchmarks.
+
+### 37 — 2026-12-28 — English-only memory tradeoff
+
+- Owner explored English-only dictation. [OpenAI model table](https://github.com/openai/whisper#available-models-and-languages) lists the same parameter count for Medium and Medium.en and no Turbo.en. Consider Small multilingual to reduce memory while retaining Malayalam. No change to language requirements or runtime measurements.
+
+### 38 — 2026-12-28 — Model residency between turns
+
+- Owner explored sequential GPU use. Existing structured client requests five minutes of [Ollama residency](https://docs.ollama.com/faq) in src/satquery/language.py. Explicit unloading could reduce overlap but adds reload latency and each model still needs to fit. CPU dictation remains a candidate. No scheduling changes or timings.
+
+### 39 — 2026-12-28 — English dictation across accents
+
+- Owner superseded the multilingual requirement in entries 35–37. Prioritize English dictation across accents, especially Indian English. Recommend testing [Whisper small.en](https://github.com/openai/whisper#available-models-and-languages) locally on CPU with multiple speakers, Indian place names, dates and geospatial terms. Checkpoint choice remains open. No downloads or speech tests.
+
+### 40 — 2026-12-28 — Small.en selected and downloaded
+
+- Owner approved English Whisper Small.en for initial CPU testing across accents, especially Indian English. Retain Qwen for chat and avoid GPU swapping initially.
+- Updated scripts/prepare_whisper.py and README.md. Downloaded [OpenAI checkpoint](https://github.com/openai/whisper/blob/main/whisper/__init__.py) to weights/whisper/small.en.pt (483,615,683 bytes, Git ignored). SHA-256 passed on download and reuse. Existing Base verified via --model base. PyTorch CPU loaded 479 tensors, all finite. Scripts-only Graphify snapshot includes downloader.
+- No Whisper runtime installed or speech tested. Faster-Whisper INT8 would need a compatible CTranslate2 checkpoint. Microphone integration pending.
+
+### 41 — 2026-12-28 — English voice test setup
+
+- Owner approved installation and deferred voice testing. Installed openai-whisper 20250625, sounddevice 0.5.6 and psutil 7.2.2 in project Python 3.14.5. Added optional requirements-voice.txt and README instructions. pip check passed and Whisper loaded Small.en on CPU as English-only. No microphone access or inference.
+- Later compare manually verified speech with transcripts for word errors, names and dates. Measure process RAM, CPU and cold versus warm timings. Direct audio arrays avoid the unavailable FFmpeg file decoder.
+
+### 42 — 2026-12-28 — Streamlit Voice test page
+
+- Added pages/1_Voice_test.py, src/satquery/voice_test.py, tests/test_voice_test.py and README guidance. Browser capture up to 60 s, CPU Small.en, editable reference, word error rate and repeated process measurements. No intentional audio or transcript files. Separate page preserves both analysis modes.
+- All 76 tests passed. AppTest navigation succeeded. Synthetic Windows English speech (4.97 s) in a separate Python process took 3.17 s for imports/model setup and 1.62 s transcription, peak sampled RSS 1677 MiB, average CPU 33.2%, sampled peak 84.8%. No personal microphone or accent evaluation. Graphify page snapshot refreshed. Port 8501 sandbox connectivity failed, local port 8502 returned HTTP 200.
+
+### 43 — 2026-12-28 — Kerala place-name recognition
+
+- Owner reports good conversational English but errors on Kochi and Alappuzha. No recordings or measured error rates reviewed. Inspected src/satquery/voice_test.py and installed Whisper. Proposed same-audio comparison with a fixed regional initial_prompt, scoring place names separately and checking for false insertions. No application changes.
+
+### 44 — 2026-12-28 — Same-recording Kerala comparison
+
+- Updated pages/1_Voice_test.py, src/satquery/voice_test.py, tests/test_voice_test.py and README.md. A runs without hints and B uses a fixed 20-name prompt on identical audio. Show exact ordered listed-name recall, missed and extra names, word errors and paired performance. Reference edits rescore without inference.
+- 77 tests passed. One synthetic Windows speech sample produced Al-Apaza and Qachi in A versus Alappuzha and Kochi in B. No personal accent evaluation. Refreshed Graphify page snapshot. Fresh local Streamlit port 8503 returned HTTP 200, preserving the existing session.
+
+### 45 — 2026-12-28 — Owner voice result and geographic disambiguation
+
+- Owner screenshot of one 9.90 s recording shows A heard Alapura and Pochi (0/2, 20% word error rate). B matched Alappuzha and Kochi (2/2, 0%). This is one personal trial.
+- Discussed proposed Mode C after transcription. Suggest candidate places from a geographic name index, preserve the transcript and confirm ambiguous locations and boundaries. No application changes.
+
+### 46 — 2026-12-28 — Intent errors and GPU attribution
+
+- Owner reports compare/compile confusion and regional names including Trivandrum. Proposed separate checks for intent, aliases and confirmed geography. Clarify ambiguous wording before analysis.
+- Confirmed voice_test.py uses CPU. Owner's 20% GPU observation does not identify Codex's model or VRAM needs. [ChatGPT dictation](https://help.openai.com/en/articles/12168547-voice-dictation-faq) and [RTX Voice filtering](https://www.nvidia.com/en-us/geforce/guides/nvidia-rtx-voice-setup-guide/) are distinct. No synchronized GPU benchmark or application changes.
+
+### 47 — 2026-12-28 — Mode C selected
+
+- Owner chose Mode C and set aside GPU investigation. Following the latest comparison, C means Small.en with regional names, geographic terminology and example phrases. This supersedes the Mode C label for separate geographic resolution in entry 45. Retain A/B as controls and check both compare and compile in context. Decision only, no application changes.
+
+### 48 — 2026-12-28 — Global place vocabulary
+
+- Owner wants worldwide coverage independent of the speaker's location. Current voice_test.py has a fixed 20-name list. Proposed a local [GeoNames](https://www.geonames.org/export/) place and alias index, short context-selected hints, global fallback and a separate confirmed boundary from a suitable source such as [geoBoundaries](https://www.geoboundaries.org/api).
+- Evaluate unseen places, cross-border requests, aliases and compare/compile intent separately. Keep Mode C dynamic vocabulary distinct from shared location resolution. Discussion only, no data downloads or implementation.
+
+### 49 — 2026-12-28 — Local multilingual trial
+
+- Owner reopened multilingual testing. Verified existing Base checksum. Updated pages/1_Voice_test.py, src/satquery/voice_test.py, tests/test_voice_test.py and README.md for checkpoint switching, language selection, auto detection and Unicode word scoring. 78 tests passed. Local 8504 returned HTTP 200. Page graph refreshed.
+- Windows synthetic Heera and Ravi (Indian English) and Zira (US English), one sentence with Alappuzha and Kochi. Exact mentions without hints Small.en 3/6, Base 1/6. With hints both 6/6. CPU hinted inference 1.56–1.60 s and 0.49–0.53 s respectively. Base auto detected Zira English. No real non-English or personal recording tested. No new downloads or changes to default model.
+
+### 50 — 2026-12-28 — Multilingual feedback
+
+- Owner reports poorer multilingual results. Confirmed the page offers Base multilingual and Small.en only. Multilingual Small remains untested. No transcript or score supplied for this trial. No changes to model selection.
+
+### 51 — 2026-12-28 — Turbo-first comparison
+
+- Owner prefers testing multilingual Large V3 Turbo first, then comparing smaller models on the same clips. Base feedback is specific to the owner's trial. Confirmed installed Whisper maps turbo to large-v3-turbo, missing locally. Snapshot showed 5.41 GiB available system RAM. Proposed isolated CPU run before Streamlit integration to measure load peak. Requested approval for the new checkpoint.
+
+### 52 — 2026-12-28 — Turbo CPU benchmark after closing servers
+
+- Owner approved download and requested process cleanup. Stopped SatQuery servers 8501–8504, left unrelated Blender helpers. Available RAM afterward 7.62 GiB. First download failed checksum. Ranged retry verified SHA-256 for weights/whisper/large-v3-turbo.pt. Updated downloader, voice page, tests, README and model switching to clear prior weights before loading. Refreshed page graph.
+- Repeated entry 49 synthetic English sentence on CPU. Turbo matched 2/6 exact place mentions without hints and 4/6 with hints. Hinted inference 6.45–6.68 s with ~74% average CPU and ~3.5 GiB sampled process RSS. First load 6.56 s, first run peak 4.81 GiB. Auto detection on Zira English took 12.84 s including transcription. No human or non-English verification. Servers left stopped.
+
+### 53 — 2026-12-28 — Turbo Streamlit check
+
+- Started one local server on port 8501. Voice page HTTP 200 and health OK. Separate Streamlit AppTest with actual Turbo, English selected and synthetic Heera speech returned 1/2 names and 10% WER without hints, 2/2 and 0% with hints. No microphone recording. Server left running.
+
+### 54 — 2026-12-28 — Voice test prompts
+
+- Proposed manual dictation cases covering command pairs, unseen places, aliases, multilingual speech, dates, negation and controls without names. Check meaning separately from word errors and the fixed 20-name score. No new measurements.
+
+### 55 — 2026-12-28 — Turbo field feedback and name verification
+
+- Owner favors Turbo provisionally. Reported difficulty with Tiruchirappalli, Coimbatore, Chikmagalur, Thanjavur and especially Tirunelveli, plus some wording errors. Western Ghats worked. No raw transcripts reviewed.
+- Confirmed none of these is in the current 20-name prompt or exact scorer. Proposed testing regional hints separately from post-transcription place lookup, preserving raw text and confirming uncertain candidates. No code or default changes.
+
+### 56 — 2026-12-28 — Responsive location checks
+
+- Owner prioritizes speed and favors general vocabulary with optional geographic verification. Proposed one transcription pass, immediately editable text and asynchronous indexed local lookup only for location requests. Confirm geography before analysis. Measure lookup latency separately from dictation. Current Voice test runs A and B sequentially. Discussion only.
+
+### 57 — 2026-12-28 — RTX 3050 Turbo automatic language detection
+
+- Installed isolated torch 2.14.1+cu130 in ignored .cache/voice-cu130. Added scripts/run_voice_gpu.py, device selection, GPU mixed precision, synchronized timings, peak tensor memory, single pass and cache release in the voice page and voice_test.py. Updated tests and README. Restarted one loopback server on 8501 with GPU defaults. HTTP 200, health OK, 79 tests passed, page Graphify snapshot refreshed.
+- Same 5.92 s synthetic US English Zira clip, unprompted Turbo auto detection plus transcription. CUDA cold setup 6.44 s plus 1.40 s inference, warm 0.563–0.577 s (three runs) versus CPU warm 12.85 s. Peak PyTorch allocation 1594 MiB during inference, excluding driver overhead. Both produced Alapuzza and Cochi. Separate real CUDA Streamlit AppTest passed. No multilingual or user speech measured.
+
+### 58 — 2026-12-28 — Turbo GPU direction and live dictation
+
+- Owner prefers Turbo on NVIDIA GPU and asked about on-the-fly text. Current page transcribes finished recordings. Proposed overlapping audio windows and stable partial text following [Whisper-Streaming](https://arxiv.org/abs/2307.14743). Entry 57 timings exclude live buffering. Measure first words, revisions, final delay and GPU contention before committing latency targets. No implementation.
+
+### 59 — 2026-12-28 — Prefer keeping both models loaded
+
+- Owner prefers trying simultaneous residency before adding model swapping. Snapshot showed 2,016 MiB used and 1,947 MiB free with no Ollama model loaded. Joint peak usage and latency remain untested. No configuration changes.
+
+### 60 — 2026-12-28 — Whisper storage cleanup
+
+- Owner selected Turbo with NVIDIA and requested removal of superseded test weights. Verified hashes and deleted only base.pt and small.en.pt (628,878,490 bytes total). No Medium found. Verified Turbo SHA-256, CUDA tensor execution on RTX 3050 and Turbo as sole remaining weights/whisper file. Left other workflows, partial MCI downloads and optional model choices intact.
+
+### 61 — 2026-12-28 — Next chat handoff
+
+- Resume from entries 33–60. Use scripts/run_voice_gpu.py for the Streamlit Voice test. Only Turbo is installed. Entry 57 measured a 5.92 s synthetic English clip at 0.56–0.58 s warm on GPU, not live dictation. Qwen and Turbo joint residency remains untested.
+- React remains a preview. Pending work includes live editable dictation with explicit Send, general vocabulary and asynchronous geographic verification, FastAPI logging, local PostgreSQL, Qwen streaming and attachments. Owner paused for a new chat. Confirm the next implementation task before edits.
+
+### 62 — 2026-12-28 — Connecting the React preview
+
+- Owner requested a walkthrough. Inspected frontend/src/app/App.tsx, frontend/src/features/chat/session.ts, language.py and voice_test.py. Proposed FastAPI text chat first, followed by streaming and Whisper transcription into editable drafts. Keep structured analysis separate.
+- Local qwen3.5:4b manifest present. Ollama list could not connect on loopback. Project Python found Uvicorn but no FastAPI. No installation, application changes or inference tests.
+
+### 63 — 2026-12-28 — Python message overhead and Rust
+
+- Owner asked about growing prompts and response latency. Inspected language.py. Structured calls wait for complete JSON and the 2,000-character request limit excludes system prompts and schemas. Proposed bounded chat context, streaming ordinary replies and timing model stages before porting code.
+- Project Python synthetic ASCII JSON dump, UTF-8 encode and load, median of five batches of 25 iterations per size. 2,080 / 20,674 / 103,314 / 1,033,014 bytes took 0.009 / 0.055 / 0.257 / 4.191 ms per iteration. Excludes HTTP, inference and UI. No Rust comparison or application changes.
+
+### 64 — 2026-12-28 — Selective Rust acceleration
+
+- Owner clarified entry 63 and the subsequent Rust API proposal. Keep Python/FastAPI for ordinary backend work. Consider Rust for measured bottlenecks such as repeated CPU-heavy loops or parsing. The goal is lower end-to-end latency. Compare algorithms, existing native operations, transfer costs and output equivalence before adopting a port. No new benchmark or implementation.
+
+### 65 — 2026-12-28 — Storage plan and Supabase quotas
+
+- Owner asked whether history warrants multiple databases. Retain entry 13 and docs/architecture.md. Recommend one local PostgreSQL database with separate chat, run, audit and artifact tables, local files for large evidence, disposable audio by default, PostGIS with maps and optional Supabase Auth later. Keep backups of database and retained files together. Retention policy still open.
+- Checked [Free pricing](https://supabase.com/pricing) and [disk limits](https://supabase.com/docs/guides/platform/database-size). The 500 MB hosted quota does not apply to local PostgreSQL. Existing Alappuzha run ending 4794be84d3 contained 25 files totaling 2,068,834 bytes including 63,741-byte run.json. No database size benchmark. Windows service query denied, PostgreSQL availability unconfirmed. No installation or application edits.
+
+### 66 — 2026-12-28 — Backend foundation and Windows readiness
+
+- Owner approved backend Python packages and a local PostgreSQL setup if absent. No postgres.exe found on C: or D:, registered service or standard listener. Installed requirements-server.txt in .venv and Zonky PostgreSQL 18.7 binaries in ignored .cache/pgsql18. scripts/local_db.py manages the cluster on 127.0.0.1:55432 with SCRAM and restricted data/local-db permissions. Started server, verified app login and restart persistence, removed probe table. No chat schema yet.
+- Added src/satquery/server health and status endpoints, Vite development proxy, README instructions and tests/test_server_status.py. Temporary Vite to API checks confirmed database login and model inventory. Servers for this check stopped. 79 baseline and 82 final Python tests passed, 3 frontend tests passed, Vite build and pip check passed.
+- Corrects entry 62 connectivity diagnosis. Host Ollama 0.40.26 lists qwen3.5:4b. Default inference failed CUDA initialization. Six GPU layers timed out at 90 s. CPU-only 2048 context returned OK. No persistent model setting changed. Whisper Turbo checksum matched and isolated CUDA inference ran on synthetic silence. Live speech and joint residency untested.
+- Next implement migrations, persistent owner-scoped chats and protected audit events, then streaming and dictation. Keep data/local-db out of Git and protect backups. Graphify first pass failed in worker pool, retried.
+
+### 67 — 2026-12-28 — Qwen GPU log review
+
+- Ollama server.log showed GPU discovery timeouts and CUDA shared object initialization failure after offloading 15/33 layers. Six layers offloaded on retry. No confirmed out-of-memory diagnosis. NVIDIA reported 1,950 MiB free of 4,096 MiB at later inspection. No configuration changes. Entry 66 Graphify retry also failed in the worker pool.
+
+### 68 — 2026-12-28 — Released idle Whisper GPU memory
+
+- Windows counters identified scripts/run_voice_gpu.py holding 1,841 MiB. Stopped only that test server after confirming no browser connection to port 8501. NVIDIA usage fell from 1,977 to 150 MiB with 3,813 MiB free on recheck. Ollama had no model loaded. This explains prior background VRAM use but does not establish the cause of entry 67. Qwen was not reloaded.
+
+### 69 — 2026-12-28 — Prepare source checkpoint
+
+- Owner requested staging and a suggested commit message before publishing. Updated .gitignore to exclude installed skills, Graphify output, local storage, credentials and generated artifacts. Retain project code, tests, docs, design mockups and dependency lockfiles. Git will not back up the local database, weights or run evidence. No commit or push requested at this stage.

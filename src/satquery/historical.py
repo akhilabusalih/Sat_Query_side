@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -718,9 +719,9 @@ def _read_remote_asset(
         raise HistoricalNetworkError(f"item {item.get('id')} has an unusable {asset_key!r} href")
     environment = {
         "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
-        "GDAL_HTTP_MULTIRANGE": "YES",
+        "GDAL_HTTP_MULTIRANGE": os.environ.get("GDAL_HTTP_MULTIRANGE", "YES"),
         "GDAL_HTTP_CONNECTTIMEOUT": "10",
-        "GDAL_HTTP_TIMEOUT": "30",
+        "GDAL_HTTP_TIMEOUT": os.environ.get("GDAL_HTTP_TIMEOUT", "30"),
         "GDAL_HTTP_MAX_RETRY": "2",
     }
     try:

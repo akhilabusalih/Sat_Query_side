@@ -1,5 +1,69 @@
 # SatQuery AI
 
+## Optional dictation checkpoints
+
+Run `python scripts/prepare_whisper.py` with Python 3.11+ from the repository root
+to download and verify OpenAI Whisper Small.en in `weights/whisper/small.en.pt`.
+Repeat runs check the local SHA-256. Use `--model base` for multilingual Base
+or `--model large-v3-turbo` for multilingual Turbo (about 1.6 GB).
+Weights stay outside Git. This prepares an OpenAI PyTorch checkpoint only.
+For local CPU voice testing, activate the project environment and run
+`python -m pip install -r requirements-voice.txt`. This setup targets direct
+microphone samples in memory. Whisper's file decoder requires FFmpeg separately.
+Faster-Whisper requires CTranslate2 weights. The chat microphone is still a preview.
+
+Start the existing Streamlit app and choose **Voice test** in the sidebar.
+Allow microphone access on localhost, record up to 60 seconds, then set the
+reference to what you said. Select **Compare A and B** for unprompted speech and
+the same audio with a fixed English Kerala vocabulary prompt. Switch between
+Small.en, Base and Turbo to reuse the recording and reset results.
+Base and Turbo support auto detection or explicit English, Malayalam, Tamil and Hindi
+in this test. Use a matching reference script. Name scoring is English only.
+The reference only scores results. Place-name recall counts exact, ordered
+mentions from the displayed list. Review missed and extra names alongside
+word error rate. Select **Compare again** for warm timings.
+The local page uses browser audio and defaults to CPU Whisper. It caches the most recently
+used checkpoint and does not save recordings or transcripts to disk.
+
+### Optional Windows NVIDIA voice test
+
+For the project's Python 3.14 environment with the voice dependencies above and
+a compatible NVIDIA driver, install the matching CUDA PyTorch wheel once into
+an isolated directory. The standard CPU installation stays in place.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --target .cache/voice-cu130 --no-deps --index-url https://download.pytorch.org/whl/cu130 torch==2.14.1+cu130
+.\.venv\Scripts\python.exe scripts/run_voice_gpu.py
+```
+
+Use a free port 8501 and open http://127.0.0.1:8501/Voice_test. The launcher
+selects Turbo, CUDA, auto detection and one unprompted pass. Repeat the same
+recording for warm latency. Switch to CPU for a comparison. The GPU mode
+uses half precision with float32 layer normalization and reports synchronized
+inference time and peak PyTorch GPU allocations, excluding driver overhead.
+Use **Unload model from memory** to release cached weights between experiments.
+
+## Local chat preview
+
+The separate React frontend uses temporary in-memory messages and drafts.
+Refreshing clears chats and attachments. Files stay in the browser session.
+The microphone shows an availability notice. The preview has no dictation,
+AI, database or analysis connection yet.
+With Node 24, run these commands from the repository root. Use the first
+command only for a fresh installation with dependency approval.
+
+```powershell
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend test
+npm.cmd --prefix frontend run build
+npm.cmd --prefix frontend run preview
+```
+
+Open the loopback URL printed by Vite. For live edits use
+`npm.cmd --prefix frontend run dev`. See [the design](docs/architecture.md).
+
+## GeoLens
+
 SatQuery AI is an early satellite change-analysis prototype with exactly two
 user-facing GeoLens workflows over two independent analysis paths:
 
@@ -207,6 +271,18 @@ export GEOLENS_OLLAMA_URL=http://127.0.0.1:11434
 export GEOLENS_OLLAMA_MODEL=qwen3:8b
 ```
 
+On Windows PowerShell, select an already-installed model for the current shell.
+For example, to check `qwen3.5:4b` and launch GeoLens with that same model:
+
+```powershell
+$env:GEOLENS_OLLAMA_MODEL = 'qwen3.5:4b'
+.\.venv\Scripts\python.exe scripts/check_llm.py
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+If Sentinel-2 raster reads time out, set `GDAL_HTTP_TIMEOUT` to `180` and
+`GDAL_HTTP_MULTIRANGE` to `SERIAL` in the same shell before starting GeoLens.
+
 The compatibility command makes thirteen small structured-output calls: ten
 vegetation-history cases covering
 infrastructure, buildings plus roads, vegetation greenness, vegetation cover,
@@ -391,6 +467,29 @@ and approximate stability—not vegetation gain/loss, health, damage, or cause.
 See the [vegetation comparison guide](docs/vegetation-analysis.md) for the full
 input contract, preparation notes, interpretation, limitations, and test
 status.
+
+## Local API foundation
+
+Run the read-only inventory from the repository root with
+`.\.venv\Scripts\python.exe src/satquery/server/status.py`. It checks package and
+file presence and the local Ollama model list. It does not load weights or test inference.
+
+The Windows development database uses the [Zonky PostgreSQL 18.7.0 Windows
+archive](https://repo.maven.apache.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-windows-amd64/18.7.0/embedded-postgres-binaries-windows-amd64-18.7.0.jar)
+(SHA-256 `789d0261833f6c1fc9ea9e0a882ba5ef5d49366144516a44ed6fd7461d08c3f8`).
+Extract the inner TXZ into `.cache/pgsql18` so `bin/postgres.exe` is present.
+Only the binaries are disposable. Keep `data/local-db` private, including
+the generated keys. Use a PostgreSQL backup or stop the database before
+copying the cluster. This development setup does not register a Windows service.
+
+With the dependencies in `requirements-server.txt` installed, run
+`.\.venv\Scripts\python.exe scripts/local_db.py start` to initialize or restart
+the loopback database on port 55432. Use `stop` to shut it down. Start the API with
+`.\.venv\Scripts\python.exe -m uvicorn satquery.server.main:app --app-dir src --host 127.0.0.1 --port 8000`.
+The Vite development server proxies `/api` to that address. GET `/api/health`
+checks API liveness and GET `/api/status` returns the inventory and checks
+the application database connection. Chat tables, generation and dictation
+are not connected to the React preview yet.
 
 ## Documentation
 
