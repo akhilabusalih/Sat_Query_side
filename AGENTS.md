@@ -636,3 +636,8 @@ Keep `README.md` and technical documentation aligned with actual behavior when c
 ### 104 — 2027-01-01 — Phase 3.1 staging review
 
 - Staged 35 files covering NDVI orchestration, study-area history, approvals, imagery, evidence checks, tests and documentation. Verified root and frontend ignore rules exclude local database files, imagery, weights, secrets, dependencies and build outputs. No ignore changes needed. Staged whitespace and common credential-pattern checks found no issues. No commit or push.
+
+### 105 — 2027-01-01 — Published Phase 3.1 NDVI workflow
+
+- Committed the 35 files reviewed in entry 104 with the approved message and pushed [d64744a](https://github.com/akhilabusalih/Sat_Query_side/commit/d64744a0452b31b6b59c26b11076690707084512) to GitHub main. Verified that the remote branch matched the full local commit ID. This checkpoint includes chat-driven plan review, versioned boundaries, approval and execution history, and the restorable imagery viewer.
+- The published checkpoint covers source, migrations, documentation and tests. The local PostgreSQL database, imagery, generated evidence and model files remain outside Git. See entries 101–103 for prior verification.
