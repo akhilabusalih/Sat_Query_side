@@ -462,3 +462,93 @@ Keep `README.md` and technical documentation aligned with actual behavior when c
 ### 70 — 2026-12-28 — Published source checkpoint
 
 - Owner approved the message from entry 69 and publication. Committed 47 files as [98cf1c7](https://github.com/akhilabusalih/Sat_Query_side/commit/98cf1c70fe38294cb34bc7f98f45ee77303ea512) and pushed main to GitHub. The remote advanced from 2530621 to 98cf1c7. Local database contents, datasets, weights and generated evidence remain outside Git.
+
+### 71 — 2026-12-29 — README quick start
+
+- Reorganized README.md around a first GeoLens run on Windows or macOS/Linux. Separated the manual Alappuzha demo from MCI, Ollama, voice, React and backend setup. Added troubleshooting and restart instructions.
+- Streamlit AppTest reached Run historical analysis after validating the default request. Checked local links, section anchors and git diff whitespace. No fresh installation, remote imagery retrieval or publication.
+
+### 72 — 2026-12-30 — React model connection check
+
+- Verified the microphone notice and AI offline label in frontend/src/app/App.tsx are static UI behavior. FastAPI exposes only health and status. The separate voice benchmark disables previous-text conditioning. No app-level speech gate or verified silence/noise rejection in React. No model execution or code changes.
+
+### 73 — 2026-12-30 — Local chat, PostgreSQL and Whisper integration
+
+- Owner approved Phase 2 and installation of webrtcvad-wheels and react-markdown. Tested both models together first. On this RTX 3050, Turbo used CUDA and Ollama reported 75% CPU / 25% GPU for Qwen with five requested GPU layers and 2,048 context. Concurrent warm requests took 0.58 s for one second of silence and 3.03 s for a short Qwen prompt. 992 MiB VRAM free afterward, not a peak measurement. This configuration succeeded after the earlier failures in 67.
+- Added SQLAlchemy and Alembic history in src/satquery/server, local identity, run-linked audit events protected by a trigger, streaming, cancellation, CPU retry and bounded recent context. The initial migration rolled back on a JSON bind parsing error, corrected and applied. PostgreSQL and FastAPI started on loopback. Existing Vite server reached health and chats. Use one API worker. See README.md and docs/architecture.md.
+- Connected React chat search, rename, archive, restore, Markdown replies, copy, regenerate, stop and activity. AudioWorklet supplies PCM to WebRTC VAD and Whisper Turbo with editable confirmation and explicit Send. Files remain preview-only. Audio stays in memory. A synthetic fan initially produced a stray word. Added active-frame energy variation and regression tests. Silence, white noise, synthetic fan and click returned empty on retest. Synthetic English mixed with fan transcribed correctly. Whisper used slower timing kernels when Triton was unavailable. No live human or Malayalam validation. Geographic correction is deferred.
+- Verified 86 Python tests including isolated PostgreSQL and live Qwen, four frontend tests and Vite production build. Headless Chrome with a synthetic mic verified speech to draft, Send, reload, stop, cancel preserving draft, chat switching and archive/restore. Temporary database schemas removed by the tests. React and API remain separate from GeoLens analysis. No commit or push.
+- Graphify CLI worker failure recovered with the installed Python module and GRAPHIFY_MAX_WORKERS=2. Verified the refreshed useVoice links to App.tsx and the API client.
+
+### 74 — 2026-12-30 — Design Critique review
+
+- Reviewed the shared SatQuery Design Critique conversation against App.tsx, useHistory.ts and style.css. Proposed one conversation that opens geographic selection and evidence panels as needed. Keep the lightweight welcome globe, reduce sidebar emphasis and separate brand colours from map legends.
+- The offline label still names FastAPI and the dot stays cyan. Prioritize actionable service states and prompts matching actual chat capabilities. Voice is connected as of 73. NDVI measures greenness, not health. Typography, naming and layout changes remain proposals. No UI edits or runtime tests.
+
+### 75 — 2026-12-30 — Globe reference before mockups
+
+- Owner wants a rotating blue globe retained for dark and light redesign mockups and requested a preview link first. Reviewed demo pages and proposed [Aceternity GitHub Globe](https://ui.aceternity.com/components/github-globe) as a visual reference. Awaiting review before mockups. No implementation or profiling.
+
+### 76 — Blue dotted globe welcome mockups
+
+- Owner liked the Aceternity reference. Generated [dark](docs/mockups/chat-5-dark.png) and [light](docs/mockups/chat-5-light.png) static welcome concepts with an India-facing dotted globe, connection arcs, outlined New chat button and two-row composer. History and status are illustrative. No animation or frontend code changes.
+
+### 77 — 2026-12-30 — Review of iteration 5
+
+- Reviewed the supplied critique of both mockups. Proposed retaining the blue dotted globe with less glow and illustrative ground tracks, neutral light surfaces, focus-only composer accent and separate service indicators. Check actual viewport proportions before resizing. Keep shortcuts honest about available workflows.
+- Suggested designing the transition from a Kochi question to a confirmed boundary and imagery availability check next. No design approved, UI changed or runtime tests performed.
+
+### 78 — 2026-12-30 — Version 6 review mockups
+
+- Generated and verified four static concepts in docs/mockups, [dark](docs/mockups/chat-6-dark.png), [light](docs/mockups/chat-6-light.png), [chat and services](docs/mockups/chat-6-status.png) and [Kochi boundary review](docs/mockups/chat-6-map.png). Smaller globe with satellite tracks and scan footprint, neutral composer and lighter palette. Service states, geography and boundary are illustrative. No frontend or animation implementation.
+
+### 79 — 2026-12-30 — External review of Version 6
+
+- Reviewer favoured retaining the welcome design and prioritizing the workflow after Send. Proposed Chat/Split/Map views, structured clarification, separate service states, theme-independent scientific layers and distinct explanation versus analysis actions.
+- A sample rectangle in Ernakulam cannot support a Kochi-wide claim. Recommend showing scope, boundary source, area limit and method availability before confirmation. Checked historical.py (25 km² default) and App.tsx (archive access and empty-send disabling already present). Discussion only, no UI changes or usability tests.
+
+### 80 — 2026-12-31 — Version 6 workspace and study areas
+
+- Owner approved interactive selection, Leaflet, Turf area, local fonts and online OpenStreetMap tiles. Updated frontend dependencies, App, Globe, Services, useHistory and styles for both themes, decorative satellite tracks, service status and responsive Chat/Split/Map views. Updated README, DESIGN and docs/architecture.md.
+- Added frontend/src/features/map/StudyMap.tsx and area.ts for local place shortcuts, coordinates, rectangle/polygon drawing, GeoJSON import, editing and explicit confirmation up to 25 km². Confirmed areas stay in this browser per chat. Add to draft copies coordinates for review. Tile requests disclose the viewed area. No automatic analysis, administrative boundary lookup or database storage for areas.
+- Frontend build and all eight frontend tests passed including area.test.mjs. Browser checks covered desktop and phone layouts, both themes, drawing, confirmation, draft insertion and reload. Fixed lost Leaflet layout classes and checked tile visibility after resizing. Local API status checked. No new inference or scientific verification. Refreshed Graphify code index and verified StudyMap lookup.
+
+### 81 — 2026-12-31 — Live dictation and composer review
+
+- Compared the owner's screenshots and reviewer notes with entries 58, 61 and 73, useVoice.ts, App.tsx, style.css, server/voice.py and test_phase2.py. React requests a preview after four seconds and at least four seconds apart using up to ten seconds of audio. Each result replaces the previous preview and status. Finish waits for any preview before decoding the whole clip.
+- Recommend Option B with a dedicated accumulating preview, distinct listening and finishing states, real full-width waveform and editable final draft. Test speech-triggered updates, stable wording, final latency with Qwen, background speech and geographic names. Review only, no application changes or new runtime measurements.
+
+### 82 — 2026-12-31 — Version 6.1 Option B voice composer
+
+- Implemented the requested voice upgrade in App.tsx, VoiceComposer.tsx, useVoice.ts, transcript.ts and style.css. Local waveform, matching and provisional words, elapsed time and limit warning, keyboard controls, cancellation, editable confirmation, undo and timed in-memory retry. Geographic verification remains deferred. Updated README and docs/architecture.md.
+- Full-prefix previews use the existing local Whisper endpoint. Start after at least 1.6 seconds with amplitude variation, space by at least 1.8 seconds, pause on error or two consecutive requests over 2 seconds. Done cancels delivery and retries busy responses. Server inference already in progress can still finish. Preserved WebRTC and confidence checks. Fixed isolated clicks triggering previews over steady hum.
+- Build, 12 frontend tests including transcript.test.mjs, three targeted Python checks and diff check passed. Opt-in database integration skipped. Refreshed Graphify code index and checked VoiceComposer lookup. Isolated Chrome checked dark desktop, light phone, editable insertion, undo, Escape, simulated failure and retry, busy response, recovery and stale preview cancellation.
+- Local synthetic speech on RTX 3050 CUDA showed first text in 3.7 s and editable text 1.3 s after Done on a 12.2 s recording. Repeated looping speech produced a severely shortened final result. Added manual comparison for substantial shortening of agreed text. This cannot recover every omission.
+- Varied 60 s synthetic browser run with a concurrent CPU-configured Qwen prompt showed first words at 3.2 s, final request 3.84 s and sampled total GPU memory up to 3647 MiB (42 samples). Previews paused after the 30.1 s request. Recording continued to the limit and retained the passage including some repeated fixture audio. No human microphone result yet. Noise filtering cannot identify the intended speaker.
+
+### 83 — 2026-12-31 — Draft-aware dictation proposal
+
+- Owner proposes showing existing typed text with live speech appended inline. With an empty draft, show the waveform and controls and skip preview requests until Done to reduce GPU work. Current App.tsx appends only after finalization and useVoice.ts schedules previews in both cases. Bounded overlapping previews remain an option for typed drafts. Discussion only, no application changes or measurements.
+
+### 84 — 2026-12-31 — Hybrid dictation implemented
+
+- Updated App.tsx, VoiceComposer.tsx, useVoice.ts, transcript.ts and style.css. Empty and whitespace-only drafts show waveform only. Done starts full transcription. At the one-minute limit an empty recording waits up to another minute for Done or Cancel. Typed drafts show text inline with overlapping six-second previews starting at 800 ms of eligible audio. Phrase matching skips uncertain joins. The full final pass remains editable. Retained server speech and confidence checks, slow-preview protection, retry, cancel and undo.
+- Updated README and docs/architecture.md. Frontend build, 15 frontend tests including new transcript.test.mjs cases, three targeted Python checks and diff check passed. Opt-in database test skipped. Refreshed Graphify and verified stitch lookup.
+- Chrome synthetic speech with local CUDA verified zero requests before Done on a blank draft, one request after Done, and no requests through a 60-second whitespace recording and cancellation. The short clip returned 2024 instead of intended 2025, so review remains important. Typed previews appeared in 1.86 and 2.69 s in two runs and continued through the last six-second window before the limit. One-minute final decode request took 3.43 s. Verified undo and typed prefix retention. No human speech or GPU power measurements.
+
+### 85 — 2026-12-31 — Conversation navigation design discussion
+
+- Reviewed screenshot references and the native .thread scrollbar and streaming follow behavior. Proposed a small horizontal mark per question, current-position highlight, hover and keyboard preview and click to jump. Created an isolated sample in .cache/chat-navigation.html for comparing left/right placement and themes. Script syntax checked. No application changes or design decision.
+
+### 86 — 2026-12-31 — Left-side conversation navigation
+
+- Owner favors the chat panel’s left edge to keep the map clear. Proposed hiding markers when idle, revealing on scroll, pointer proximity or keyboard focus, and using question-only previews in narrow Split layouts. Discussion only. The standalone prototype still shows idle marks.
+
+### 87 — 2026-12-31 — Left-side conversation navigator
+
+- Implemented ConversationNavigator.tsx, navigation.ts, App.tsx and style.css changes. Scrollable conversations have auto-hiding question bars, nearby marker expansion, hover and keyboard previews, jump highlighting and native scrolling with the thread scrollbar hidden. Split previews stay in the chat pane. Touch-first devices retain swipe scrolling. No new dependencies. The optional 21st search tool was unavailable.
+- Updated README and DESIGN. Added navigation.test.mjs. All 17 frontend tests, production build and diff check passed. Chrome checks with synthetic conversations caught a parent ref timing issue, fixed before rechecking dark Chat and light Split, mouse and keyboard jumps, auto-hide, Map, empty and short chats, an 80-question chat with simulated incoming updates, and a 390 px viewport. No physical touchscreen test. Refreshed Graphify and verified the component lookup.
+
+### 88 — 2026-12-31 — Stage local chat and map workspace checkpoint
+
+- Staged 39 files on main including source, migration, tests, dependency manifests, documentation and six UI mockups. Verified both ignore files exclude local environments, weights, data, caches, dependencies and builds. No tracked ignored files or common credential pattern matches found. Staged whitespace check passed. No ignore changes, commit or push.

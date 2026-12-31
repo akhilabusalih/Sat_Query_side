@@ -1,24 +1,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {empty, submit} from '../src/features/chat/session.ts'
+import {accepted, empty} from '../src/features/chat/session.ts'
+import {stream} from '../src/features/chat/api.ts'
 
-test('independent messages and drafts across new and existing chats', () => {
-  const first = submit({...empty, drafts: {'': 'Roads'}}, '', 'a')
-  const second = submit({...first, drafts: {a:'pending', '':'Trees'}}, '', 'b')
-  assert.equal(second.drafts.a, 'pending')
-  const updated = submit({...second, drafts: {...second.drafts,b:'another'}}, 'a', 'a')
-  assert.deepEqual(updated.chats.map(c => c.messages.map(m=>m.text)), [['Trees'],['Roads','pending']])
-  assert.equal(updated.drafts.b, 'another')
-  assert.equal(updated.drafts.a, '')
+test('accepting a draft preserves other chats and newer edits', () => {
+  const session={...empty,drafts:{a:'one',b:'two'}}
+  assert.deepEqual(accepted(session,'a','one',[]).drafts,{a:'',b:'two'})
+  assert.equal(accepted(session,'a','old',[]).drafts.a,'one')
 })
-test('attachments stay with the submitted message and other drafts survive', () => {
-  const file = new File(['sample'], 'scene.png')
-  const sent = submit({...empty, files:{'':[file],other:[file]}}, '', 'a')
-  assert.equal(sent.chats[0].title, file.name)
-  assert.equal(sent.chats[0].messages[0].files[0], file)
-  assert.deepEqual(sent.files[''], [])
-  assert.equal(sent.files.other[0], file)
+test('only submitted previews leave the composer', () => {
+  const a=new File(['a'],'a'), b=new File(['b'],'b')
+  const session={...empty,files:{'':[a,b]}}
+  assert.deepEqual(accepted(session,'','text',[a]).files[''],[b])
 })
-test('blank draft creates no entry', () => {
-  assert.equal(submit({...empty, drafts:{'':'  '}}, '', 'a').chats.length, 0)
+test('stream handles split Unicode and multiple events per packet', async t => {
+  const bytes=new TextEncoder().encode('{"delta":"കേരളം"}\n{"done":"complete"}\n')
+  t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({
+    start(c){ c.enqueue(bytes.slice(0,12)); c.enqueue(bytes.slice(12)); c.close() }
+  })))
+  const events=[]
+  await stream('a',{},e=>events.push(e))
+  assert.deepEqual(events,[{delta:'കേരളം'},{done:'complete'}])
+})
+test('premature stream end is reported',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>new Response('{"delta":"first"}\n'))
+  await assert.rejects(stream('a',{},()=>{}),/interrupted/)
 })

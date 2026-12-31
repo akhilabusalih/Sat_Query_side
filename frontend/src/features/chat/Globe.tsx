@@ -30,28 +30,6 @@ function sampleLand(ctx: CanvasRenderingContext2D) {
 
 let sampledLand: number[][] | undefined
 
-// Only the near side of each orbit is visible above the cropped horizon.
-const passes = [
-  {path:'M75 280 Q480 5 1125 99', seconds:24, phase:0.23},
-  {path:'M1110 255 Q720 55 92 119', seconds:31, phase:0.21},
-  {path:'M80 180 Q590 -112 1120 188', seconds:47, phase:0.58},
-]
-
-function Spacecraft({station}: {station:boolean}) {
-  return <g className="craft" strokeWidth="2" strokeLinejoin="round">
-    <path d={station?'M-35 0H35 M0 -16V16':'M-25 0H25 M0 0V15'}/>
-    {(station ? [-29,-17,17,29] : [-17,17]).map(x=>
-      <g key={x} transform={`translate(${x} 0)`}>
-        <rect className="solar" x="-5" y="-13" width="10" height="26" rx="1"/>
-        <path d="M-5 -6H5 M-5 0H5 M-5 6H5" strokeWidth="1"/>
-      </g>
-    )}
-    <rect x="-7" y="-8" width="14" height="16" rx="3"/>
-    {station ? <path d="M-4 -16H4V-8H-4Z M-4 8H4V16H-4Z"/> :
-      <path d="M-8 12 Q0 22 8 12Z M0 16V21"/>}
-  </g>
-}
-
 export function Globe({light}: {light:boolean}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const orbits = useRef<SVGSVGElement>(null)
@@ -66,16 +44,27 @@ export function Globe({light}: {light:boolean}) {
     const preference = () => setPaused(motion.matches)
     motion.addEventListener('change', preference)
     function draw() {
-      const r = canvas.width * .64
+      const r = canvas.width * .473
       ctx.clearRect(0,0,canvas.width,canvas.height)
+      const ocean=ctx.createRadialGradient(600,475,80,600,r*1.08,r)
+      const colors=light?['#c5dff8','#ddeefe','#94caff']:['#05152e','#092551','#1773dd']
+      ocean.addColorStop(0,colors[0]);ocean.addColorStop(.92,colors[1]);ocean.addColorStop(1,colors[2])
+      ctx.beginPath()
+      ctx.arc(600,r*1.08,r,0,2*Math.PI)
+      ctx.fillStyle=ocean
+      ctx.fill()
       function point(lon:number, lat:number, start:boolean, dot=false) {
         const a = (lon-angle.current)*rad, b = lat*rad
         const z = Math.cos(a)*Math.cos(b)
         const x = canvas.width/2 + r*Math.sin(a)*Math.cos(b)
-        const y = r*1.06 - r*(Math.sin(b)*.82 + z*.572)
-        if (z*.82 < Math.sin(b)*.572) return true
+        const y = r*1.08 - r*(Math.sin(b)*.99 + z*.14)
+        if (z*.99 < Math.sin(b)*.14) return true
         if (dot) {
-          if (y<canvas.height) ctx.fillRect(x-1.6,y-1.6,3.2,3.2)
+          if (y<canvas.height) {
+            const size=1+1.5*Math.max(0,z)
+            ctx.moveTo(x+size,y)
+            ctx.arc(x,y,size,0,Math.PI*2)
+          }
         } else if (start) ctx.moveTo(x,y)
         else ctx.lineTo(x,y)
         return false
@@ -90,23 +79,21 @@ export function Globe({light}: {light:boolean}) {
         let start = true
         for (let i=-180;i<=180;i+=2) start = point(i,j,start)
       }
-      ctx.globalAlpha = .28
-      ctx.lineWidth = 1
+      ctx.globalAlpha=.13
       ctx.stroke()
-      ctx.fillStyle = ctx.strokeStyle
-      ctx.globalAlpha = .74
-      for (const [x,y] of land) point(x,y,true,true)
-      ctx.globalAlpha = .48
-      ctx.lineWidth = 1.4
+      const dots=ctx.createLinearGradient(0,40,0,510)
+      dots.addColorStop(0,light?'#4d94da':'#54baff')
+      dots.addColorStop(.5,light?'#2167bc':'#1584ff')
+      dots.addColorStop(1,light?'#005798':'#48d6ff')
+      ctx.fillStyle=dots
+      ctx.globalAlpha=1
       ctx.beginPath()
-      for (const line of outlines) {
-        let start = true
-        for(let i=0;i<line.length;i+=2) start = point(line[i],line[i+1],start)
-      }
-      ctx.stroke()
+      for(const [x,y] of land) point(x,y,true,true)
+      ctx.fill()
+      ctx.strokeStyle=light?'#89b7e4':'#6bcaff'
+      ctx.lineWidth=2
       ctx.beginPath()
-      ctx.globalAlpha = .9
-      ctx.arc(canvas.width/2,r*1.06,r,0,Math.PI*2)
+      ctx.arc(canvas.width/2,r*1.08,r,0,Math.PI*2)
       ctx.stroke()
     }
     let timer:number | undefined
@@ -147,17 +134,25 @@ export function Globe({light}: {light:boolean}) {
     }
   },[paused,light])
   return <div className="globe">
-    <canvas aria-hidden="true" width="1200" height="330" ref={ref}/>
-    <svg ref={orbits} className="orbit" viewBox="0 0 1200 330" aria-hidden="true">
-      {passes.map(({path})=><path key={path} d={path} className="track"/>)}
-      {passes.map(({path,seconds,phase},i)=>{
-        const timing = {dur:seconds+'s',begin:(-seconds*phase)+'s',repeatCount:'indefinite'}
-        return <g key={path}>
-          <animateMotion {...timing} path={path} rotate="auto"/>
-          <animate {...timing} attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.92;1"/>
-          <Spacecraft station={i===2}/>
+    <canvas aria-hidden="true" width="1200" height="570" ref={ref}/>
+    <svg ref={orbits} className="orbit" viewBox="0 0 1200 570" aria-hidden="true">
+      <path className="track" d="M130 505 Q238 140 560 48 M410 555 Q478 211 710 63 M785 535 Q832 263 828 95"/>
+      <g>
+        <animateTransform attributeName="transform" type="translate" values="838 65;739 140;648 240;564 350;490 482"
+          dur="32s" repeatCount="indefinite" begin="-9s"/>
+        <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.12;.67;1" dur="32s" repeatCount="indefinite" begin="-9s"/>
+        <path d="M0 12 L-145 227 L-68 249 Z" fill="currentColor" fillOpacity=".22" stroke="currentColor"/>
+        <path d="M-145 227 L-68 249 L-79 277 L-159 253Z" fill="currentColor" fillOpacity=".3" stroke="currentColor" strokeWidth="2"/>
+        <g transform="rotate(24)" stroke="#cadff9" strokeWidth="2">
+          <path d="M-46 0H46" strokeWidth="4"/>
+          <rect x="-12" y="-11" width="24" height="23" rx="4" fill="#a6bcd4"/>
+          <path d="M-10 13 Q0 30 10 13Z" fill="white"/>
+          {[-49,19].map(x=><g key={x} transform={`translate(${x} -9)`}>
+            <rect width="30" height="18" fill="#215aaf"/>
+            <path d="M10 0v18 M20 0v18 M0 9h30" strokeWidth="1"/>
+          </g>)}
         </g>
-      })}
+      </g>
     </svg>
     <Button className="absolute bottom-0 right-0" aria-label={paused?'Rotate globe':'Pause globe'} onClick={()=>setPaused(!paused)}>
       {paused?<Play size={15}/>:<Pause size={15}/>}
