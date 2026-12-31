@@ -5,6 +5,9 @@ import shutil
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
+from functools import partial
+from unittest.mock import Mock
 from pathlib import Path
 
 import numpy as np
@@ -12,9 +15,11 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from satquery.workflows import resolve  # noqa: E402
 from satquery.historical import (  # noqa: E402
     DEMO_BOUNDS,
     AnnualData,
+    QualityRequirements,
     HistoricalNetworkError,
     HistoricalValidationError,
     build_analysis_grid,
@@ -266,6 +271,56 @@ class HistoricalCacheTests(unittest.TestCase):
 
 
 class HistoricalAnalysisTests(unittest.TestCase):
+    def test_registered_workflow_rejects_unknown_and_changed_requests(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Unknown"):
+            resolve("unregistered")
+        runner = Mock()
+        workflow = replace(resolve("historical_vegetation"), run=runner)
+        request = build_request(confirm_aoi(DEMO_BOUNDS), 2021, 2023)
+        changed = replace(request, end_year=2024)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            workflow.execute(changed, request.record(), Path("."), Path("."))
+        runner.assert_not_called()
+
+    def test_registered_workflow_without_llm(self) -> None:
+        def reader(item, key, grid):
+            data, valid, metadata = _fake_asset_reader(item, key, grid)
+            if key == "red" and case != "complete":
+                if case == "invalid":
+                    valid[:] = False
+                else:
+                    # Each year has enough coverage, but no pixel is valid in both.
+                    left = np.indices(valid.shape)[1] < valid.shape[1] // 2
+                    valid &= left if "2021" in item["id"] else ~left
+            return data, valid, metadata
+
+        def transport(_url, payload):
+            return {"features": [_item(int(payload["datetime"][:4]))]}
+
+        workflow = resolve("historical_vegetation")
+        offline = replace(workflow, run=partial(workflow.run, transport=transport, asset_reader=reader))
+        request = build_request(confirm_aoi(DEMO_BOUNDS), 2021, 2022,
+                                quality=QualityRequirements(minimum_year_valid_coverage=0.4))
+        for case, status, completeness, validity in [
+            ("complete", "success", "complete", "supported"),
+            ("disjoint", "partial", "complete", "withheld"),
+            ("invalid", "no_data", "no_data", "withheld"),
+        ]:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                record = offline.execute(request, request.record(), root / "runs", root / "cache")
+                saved = json.loads(Path(record["outputs"]["execution_record"]).read_text())
+                self.assertEqual(saved["request"], request.record())
+                self.assertEqual(saved["status"], status)
+                self.assertEqual(saved["outcome"]["trend_validity"], validity)
+                self.assertEqual(saved["outcome"]["data_completeness"], completeness)
+                if case == "disjoint":
+                    self.assertEqual(saved["adjacent_differences"][0]["valid_pixels"], 0)
+                    self.assertEqual(saved["first_to_last_difference"]["status"], "unavailable")
+                    self.assertNotIn("outputs", saved["first_to_last_difference"])
+                if case == "invalid":
+                    self.assertIn("Final valid NDVI coverage", saved["annual_observations"][0]["reason"])
+
     def test_missing_year_is_explicit_and_not_bridged_as_adjacent(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -284,6 +339,7 @@ class HistoricalAnalysisTests(unittest.TestCase):
             )
             self.assertEqual(record["status"], "partial")
             self.assertEqual(record["missing_years"], [2022])
+            self.assertEqual(record["outcome"]["trend_validity"], "conditional")
             self.assertEqual(
                 [entry["status"] for entry in record["adjacent_differences"]],
                 ["unavailable", "unavailable"],

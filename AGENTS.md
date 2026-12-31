@@ -557,3 +557,82 @@ Keep `README.md` and technical documentation aligned with actual behavior when c
 
 - With owner approval, committed the 39 files from entry 88 using the agreed message and pushed [98e0893](https://github.com/akhilabusalih/Sat_Query_side/commit/98e089325802f70d2c5ac3bebd9a7234ba2dfaee) to GitHub main. Verified the remote branch matched the local commit after the push.
 - This checkpoint includes FastAPI, PostgreSQL chat history, Ollama, hybrid Whisper dictation, the Version 6 workspace, browser-local study areas, conversation navigation, tests and documentation. Local weights, databases and generated artifacts remain outside Git. No new runtime tests during publication.
+
+### 90 — 2026-12-31 — Phase 3 integration discussion
+
+- Inspected React draft and map handling, FastAPI chat, PostgreSQL migration 001, app.py and the historical, language and infrastructure modules. Chat accepts text, the database already has conversation context JSONB, and the historical engine reconstructs rectangles from bounds. The existing planner executes historical analysis only. Streamlit runs MCI separately.
+- Proposed persisting versioned areas and map state, linking approved analysis jobs and artifacts to chat turns, then delivering a replayable Sentinel-2 NDVI comparison before aligned image-pair uploads. Never replace a polygon with its enclosing rectangle silently. Decide initial geometry and date support with the owner. Discussion only, no application changes or runtime tests.
+
+### 91 — 2026-12-31 — Adding a 3D landscape extension
+
+- Owner asked whether new capabilities can be added independently. Proposed a 3D terrain extension that declares elevation data, confirmed geometry, permissions and resource requirements, supplies executable code and registers an interactive viewer if needed. A generic planner could reuse earlier analysis layers and report missing inputs. The current language.py executor is still historical-only. Discussion only.
+
+### 92 — 2026-12-31 — Review of Phase 3 architecture feedback
+
+- Reviewed the supplied critique against historical.py, language.py and migration 001. Recommend capability-level discovery, typed geospatial artifacts, trusted renderers and a manually approved NDVI workflow before dynamic planning. Keep the first registry small and defer a general extension SDK.
+- Historical results distinguish partial and no-data outcomes but execute_tool_plan marks returned runs successful. Proposed separating execution from evidence completeness and testing polygon identity, restoration and bounded recovery. New viewer types may require a frontend build. Recommendations only, no application changes or runtime tests.
+
+### 93 — 2026-12-31 — Phase 3 scope and status verification
+
+- Reviewed the follow-up critique. Recommend a short v1 specification and one approved NDVI workflow from chat to map, followed by MCI to test extensibility and a third capability to test composition. Separate operational context, capability availability and controlled recovery from model conversation and graph execution. No implementation decision yet.
+- Reproduced entry 92 with two isolated vegetation-only execute_tool_plan calls using test_language.FakeProvider and synthetic historical results. Both partial and no_data returned success in the tool and overall audit status. No imagery retrieval, live model or application edits.
+
+### 94 — 2026-12-31 — Phase 3 design convergence
+
+- Reviewed the latest feedback. Recommend freezing high-level direction, capturing approved inputs in immutable run snapshots and separately reporting execution, observation completeness, comparison validity and limitations. Test boundary edits during execution and withhold comparisons lacking usable overlap.
+- Proposed four short specification documents, trusted local extensions, checks at every milestone and a three-way evaluation of fixed workflows, direct tool selection and controlled planning under common execution safeguards. Discussion only. No specification or application changes and no new experiments.
+
+### 95 — 2026-12-31 — Phase 3.1 begins with registered NDVI and evidence status
+
+- Owner paused the four-document specification and requested implementation. Kept [one working overview](docs/architecture/01-architecture.md), checked all seven links and linked it from docs/architecture.md.
+- Added workflows.py and evidence.py. Streamlit, the historical CLI and interpreted plans resolve a trusted annual NDVI workflow with request revalidation. Fixed entry 93's status propagation in language.py. Historical records separate execution, availability, common-pixel trend suitability and limitations. Added final annual NDVI coverage check and withheld zero-overlap differences. Updated README, CLI and Streamlit summaries.
+- Python unittest discovery ran 89 tests, 88 passed and the opt-in PostgreSQL test skipped. New offline tests cover unknown and changed plans, real processing with synthetic imagery without Qwen, disjoint coverage, invalid annual pixels and saved partial/no-data audit results. Checked CLI help and Git whitespace. Refreshed Graphify and verified AnnualWorkflow. No live acquisition, model inference or geographic accuracy test.
+- This is an initial implementation. Database-backed study area versions, durable approval and execution snapshots, health checks, scheduling and React integration remain pending. No commit or push.
+
+### 96 — 2026-12-31 — Persistent map views and study-area history
+
+- Applied additive Alembic migration 002_study_areas to the project PostgreSQL instance and restarted only the verified SatQuery API after checking for unfinished replies. Chat-scoped map settings live in conversations.context. Append-only boundary UUIDs, versions and removal records live in study_areas. Added ownership checks, validation, stale-write rejection and audit events in server geography, history, chat and main.
+- Connected App, useHistory, useGeography, StudyMap and styles. First accepted Send saves new-chat map state atomically. Reopening restores layout, center, zoom, dim setting, split width and confirmed geometry. Earlier areas can be reviewed and reconfirmed. Legacy browser areas require confirmation. Updated README, docs/architecture.md and tests/test_phase2.py.
+- All 90 Python tests passed including isolated PostgreSQL, 17 frontend tests passed, production build and Git whitespace checks passed. Isolated Chrome with a temporary database schema and stub model replies verified first Send, browser storage clearing, matching center after reload, rectangle and polygon versions, removal, restoring an older area and switching independent chats. Temporary schema cleaned up. Live API reported database connected. Refreshed Graphify and checked useGeography. No live inference, satellite processing, commit or push.
+
+### 97 — 2026-12-31 — Version-bound NDVI approvals and execution history
+
+- Added server/analysis.py and migration 003_analysis. Append-only proposals reference the exact study_areas UUID and freeze the annual NDVI request, provider and workflow version. A single decision admits a run or declines the plan. Stale approvals are blocked. The worker uses approved inputs after subsequent map edits, writes snapshot.json beside the run directory and records the terminal outcome separately from evidence quality. Single-worker startup marks unfinished runs interrupted without retry.
+- Added AnalysisPanel in StudyMap, styles, README and docs/architecture.md. Saved chats support manual review, approval, decline and history for rectangles only. No model-driven execution, polygon analysis, cancellation or result overlays. CLI and Streamlit remain independent.
+- Applied 003_analysis after checking for active replies, restarted the identified API and verified database connectivity through Vite. All 95 Python tests including tests/test_analysis.py in isolated PostgreSQL schemas and 17 frontend tests passed. Production build and Git whitespace check passed. Isolated headless Chrome verified review, approval, synthetic execution, reload and decline. No live satellite acquisition or model inference tested. Refreshed Graphify and queried propose(). No commit or push.
+
+### 98 — 2026-12-31 — Real Alappuzha analysis and chat reopen test
+
+- Used an isolated Chrome profile with the running Vite, FastAPI, Ollama and PostgreSQL services. Created the saved Alappuzha 2021–2025 NDVI chat, confirmed the built-in 4.878 km² rectangle, reviewed and approved the [analysis](outputs/geolens/analyses/60043758-7a3d-4f3b-ae28-e9718f76cd4a/run-20261231T135102812816Z-12bde024c1/run.json). Switched to New chat, reopened from the sidebar and reloaded. Messages, Split map settings, area v1 and analysis records matched exactly. Audit showed one proposal, approval and completion. Verified snapshot, 11 PNGs, 12 GeoTIFFs and recalculated common mask and means.
+- Chat reused 20 real cached windows. A separate [fresh CLI comparison](outputs/verification/real-60043758/run-20261231T135135852081Z-572cd8e43a/run.json) queried Earth Search for every year, retrieved 20 selected windows with no cache hits in 44.39 s and reproduced all 12 raster grids and pixel arrays exactly. Used SERIAL multirange and 90 s GDAL timeout for this independent check. Four usable observations shared 37,316 pixels (76.83%). The single 2022 candidate had 0.0247% valid SCL coverage against 80% required. Partial data, conditional comparison. No application changes or commit.
+
+### 99 — 2026-12-31 — Saved Sentinel-2 comparison viewer
+
+- Added server/imagery.py and registered read-only chat/run endpoints for observation summaries and projected true-color or NDVI PNGs. Valid-mask GeoTIFFs supply alignment and transparency. Updated geography/history to validate the optional viewer in existing map JSONB against the chat and usable years. No migration or new dependency.
+- Connected Imagery, StudyMap, AnalysisPanel, useGeography, App and styles. View on map opens single or paired dates with a draggable, keyboard-accessible divider and common-pixel NDVI or annual coverage bars. Missing years stay visible. Earlier results use their own boundary. Updated README and architecture docs.
+- Restarted the verified API after checking for active runs. All 96 Python tests including isolated PostgreSQL viewer checks and 17 frontend tests passed. Production build and whitespace check passed. Chrome testing found and fixed a Leaflet cleanup error and initial map sizing. Verified desktop and narrow layouts, zoom, layer and date switching, single mode, chat switch and page reload with the real Alappuzha record. The same run restored 2023/2025 NDVI at 42% with coverage selected. Left the chat on mean NDVI after testing both charts. No new satellite processing. Refreshed Graphify and checked Imagery links. No commit or push.
+
+### 100 — 2026-12-31 — Chat and map routing gap
+
+- Investigated the screenshot through the local API. The selected Alappuzha chat had no saved area or runs. The similarly titled Split chat still held area v1 and the saved comparison. server/chat.py sends text history only and explicitly tells Qwen it lacks tool access. Entry 99 verified manual map interaction, not a typed request triggering a workflow.
+- Proposed routing NDVI questions to a confirmed area and approved plan or verified saved results with explicit selection across chats. Discussion only. No application or chat changes.
+
+### 101 — 2026-12-31 — Chat-driven NDVI approval and results
+
+- Added a deterministic explicit NDVI route in server/orchestration.py, chat/history and analysis. Applied additive PostgreSQL migration 004_chat_ndvi linking proposals to originating turns. Restarted only the verified idle API and confirmed database connectivity and the previous Alappuzha result. Existing chat replies remain unchanged.
+- Added NdviCard, wired App, chat API/history and StudyMap to open Split, center a single locally recognized place, request explicit rectangle and annual range review, accept approval or decline, poll the linked run and display saved observations, shared means and limitations alongside the viewer. Matching results are offered within the same area version and chat among 25 recent plans. No automatic area inference, model-issued approvals or cross-chat reuse. Updated README and architecture docs.
+- All 98 Python tests and 17 frontend tests passed, production build and whitespace checks passed. Isolated Chrome and PostgreSQL verified pending and completed reloads with synthetic and cached real Sentinel-2 data. The real test waited for chat readiness after an initial startup timeout. No fresh imagery downloads. Four usable years, 37,316 shared pixels and missing 2022 matched prior evidence. A concurrent display warning prompted explicit grid checks and serialization in imagery.py. All 48 subsequent parallel-request render outputs matched sequential output without warnings. Refreshed Graphify and verified NdviCard. No commit or push.
+
+### 102 — 2027-01-01 — Manual Chrome NDVI walkthrough and approval friction
+
+- Sent “Alappuzha 2021–2025 NDVI” in a new chat in the owner’s Chrome window. Drew a custom 4.939 km² rectangle. Reproduced Add to draft as the prominent map action after Confirm area. StudyMap only saves the shape. NdviCard independently enables Confirm area & review plan in the left pane. The exact prompt populated both years correctly. The separate AnalysisPanel always shows 2–5 year guidance when enabled.
+- Reviewed and approved the plan in chat. Verified [new run](outputs/geolens/analyses/75d96131-dd7e-4d4d-b92c-e60b7b037e0e/run-20261231T184329092902Z-886e8a762a/run.json) against the displayed table, paired overlays and chart. Twenty selected asset windows retrieved, four usable years, 2022 unavailable, 44,585 shared pixels. Left results open. Recommend advancing to plan review after area confirmation for a valid active NDVI request while preserving approval. Diagnosis only, no application changes.
+
+### 103 — 2027-01-01 — Automatic NDVI plan review after confirmation
+
+- Updated App, StudyMap and NdviCard with a one-time confirmation for the latest active NDVI turn. After the rectangle is saved, valid years trigger plan review in Split. Add to draft is hidden during that flow. Existing areas and missing dates allow manual review. Approval remains explicit. Added ndviReview.ts and tests, updated README and architecture notes.
+- Production build and 19 frontend tests passed. Repeated the exact prompt in a new chat in the owner’s visible Chrome window and drew the same 4.939 km² rectangle. One Confirm area click opened the plan, with Add to draft absent. Reload preserved pending approval. Approve & run displayed the table, comparison and chart for 44,585 shared pixels, four usable years and a gap in 2022. The API confirmed one plan and one completed run (3219e2d4-8c9c-40c8-8c81-756f7f399866). All 20 selected Sentinel-2 windows came from cache. Left results open. Refreshed Graphify and checked reviewAfterSave. No commit or push.
+
+### 104 — 2027-01-01 — Phase 3.1 staging review
+
+- Staged 35 files covering NDVI orchestration, study-area history, approvals, imagery, evidence checks, tests and documentation. Verified root and frontend ignore rules exclude local database files, imagery, weights, secrets, dependencies and build outputs. No ignore changes needed. Staged whitespace and common credential-pattern checks found no issues. No commit or push.

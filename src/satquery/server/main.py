@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .status import inspect_local
-from . import chat, history, voice
+from . import analysis, chat, history, imagery, voice
 
 
 @asynccontextmanager
@@ -17,6 +17,7 @@ async def lifespan(app):
     try:
         history.migrate()
         history.recover()
+        analysis.recover()
     except (OSError, SQLAlchemyError):
         logging.warning("Start PostgreSQL and restart the API to enable chat.")
     yield
@@ -24,11 +25,17 @@ async def lifespan(app):
 
 app = FastAPI(title="SatQuery", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.include_router(chat.router)
+app.include_router(analysis.router)
+app.include_router(imagery.router)
 app.include_router(voice.router)
 
 
 @app.exception_handler(RequestValidationError)
 async def invalid_input(request, error):
+    if "/analyses" in request.url.path:
+        return JSONResponse({"detail": "Invalid analysis parameters or decision."}, 422)
+    if request.url.path.endswith("/map") or any("initial_map" in e["loc"] for e in error.errors()):
+        return JSONResponse({"detail": "Check map coordinates, shape and the 25 km² area limit."}, 422)
     return JSONResponse({"detail": "Invalid request. Check the message or title length."}, 422)
 
 

@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
+from satquery.evidence import assess_annual
 from satquery.geolens import create_unique_run_directory
 from satquery.vegetation import (
     FLOAT_NODATA,
@@ -31,6 +32,8 @@ EARTH_SEARCH_URL = "https://earth-search.aws.element84.com/v1"
 HISTORICAL_COLLECTION = "sentinel-2-c1-l2a"
 DEMO_BOUNDS = (76.34, 9.48, 76.36, 9.50)
 DEMO_AOI_LABEL = "Alappuzha demo area"
+ANNUAL_CAPABILITY = "historical_vegetation"
+ANNUAL_VERSION = "1.0"
 DEFAULT_AREA_LIMIT_SQUARE_KM = 25.0
 DEFAULT_RESOLUTION_METRES = 10.0
 DEFAULT_CANDIDATE_LIMIT = 5
@@ -998,6 +1001,12 @@ def prepare_annual_data(
         request.quality.denominator_epsilon,
     )
     valid = numerical_valid & quality_valid
+    coverage = int(valid.sum()) / int(grid.aoi_mask.sum())
+    if coverage < request.quality.minimum_year_valid_coverage:
+        raise HistoricalValidationError(
+            f"Final valid NDVI coverage {coverage:.2%} is below the required "
+            f"{request.quality.minimum_year_valid_coverage:.2%}."
+        )
     ndvi = np.where(valid, raw_ndvi, np.nan)
     denominator = red + nir
     near_zero = band_valid & np.isfinite(denominator) & (
@@ -1143,7 +1152,14 @@ def _difference_record(
     run_directory: Path,
     threshold: float,
 ) -> dict[str, Any]:
-    valid = before.valid & after.valid
+    valid = grid.aoi_mask & before.valid & after.valid
+    if not valid.any():
+        return {
+            "label": label, "before_year": before.year, "after_year": after.year,
+            "before_date": before.date, "after_date": after.date,
+            "status": "unavailable", "reason": "No shared valid pixels.",
+            "valid_pixels": 0, "aoi_pixels": int(grid.aoi_mask.sum()), "valid_coverage": 0.0,
+        }
     delta = np.full(before.ndvi.shape, np.nan, dtype=np.float64)
     delta[valid] = after.ndvi[valid] - before.ndvi[valid]
     directory = run_directory / "differences"
@@ -1192,6 +1208,12 @@ def deterministic_summary(record: Mapping[str, Any]) -> str:
         + (", ".join(f"{item['year']}: {item['acquisition_date']}" for item in available) or "none"),
         f"Unavailable years: {missing or 'none'}",
     ]
+    if outcome := record.get("outcome"):
+        lines.append(
+            f"Execution {outcome['execution_status']}. Observations "
+            f"{outcome['available_count']}/{outcome['requested_count']}. "
+            f"Common-pixel comparison {outcome['trend_validity']}."
+        )
     trend = record["common_valid_trend"]
     lines.append(
         f"All-observation common-valid coverage: {trend['coverage']:.2%} "
@@ -1324,7 +1346,7 @@ def run_historical(
     record: dict[str, Any] = {
         "schema_version": 1,
         "analysis": "Historical Sentinel-2 annual NDVI timeline",
-        "status": "success" if available and not missing_years else ("partial" if available else "no_data"),
+        "capability": {"id": ANNUAL_CAPABILITY, "version": ANNUAL_VERSION},
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "request": request.record(),
         "provider": {
@@ -1358,6 +1380,9 @@ def run_historical(
         "runtime_seconds": time.perf_counter() - started,
         "outputs": {},
     }
+    outcome = assess_annual(record, request.years)
+    record["outcome"] = outcome.record()
+    record["status"] = outcome.status
     summary_path = run_directory / "summary.txt"
     record_path = run_directory / "run.json"
     summary_path.write_text(deterministic_summary(record), encoding="utf-8")

@@ -17,8 +17,8 @@ from satquery.historical import (  # noqa: E402
     HistoricalValidationError,
     build_request,
     confirm_aoi,
-    run_historical,
 )
+from satquery.workflows import resolve  # noqa: E402
 
 
 def main() -> int:
@@ -45,12 +45,14 @@ def main() -> int:
     args = parser.parse_args()
     try:
         request = build_request(confirm_aoi(args.bounds), args.start_year, args.end_year)
-        record = run_historical(request, args.output_dir, args.cache_dir)
+        workflow = resolve("historical_vegetation")
+        record = workflow.execute(request, request.record(), args.output_dir, args.cache_dir)
     except (HistoricalValidationError, HistoricalNetworkError, OSError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps({
         "status": record["status"],
+        "outcome": record["outcome"],
         "bounds": record["request"]["aoi"]["bounds_wgs84"],
         "available_years": record["available_years"],
         "missing_years": record["missing_years"],

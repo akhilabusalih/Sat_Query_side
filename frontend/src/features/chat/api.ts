@@ -1,8 +1,9 @@
 export type Summary = {id:string; title:string; archived:boolean}
-export type Message = {role:'user'|'assistant'; text:string; run:string; status:string; files?:File[]}
+export type Intent={start:number|null;end:number|null}
+export type Message = {ndvi?:Intent; role:'user'|'assistant'; text:string; run:string; status:string; files?:File[]}
 export type Conversation = Summary & {messages:Message[]}
 export type Activity = {event:string; created:string; details:Record<string,string|number>}
-export type Packet = {delta?:string; status?:string; done?:string}
+export type Packet = {ndvi?:Intent; delta?:string; status?:string; done?:string}
 
 export async function request(path:string, options:RequestInit={}) {
   const response = await fetch('/api'+path, {...options, headers:{'X-SatQuery':'local',...options.headers}})

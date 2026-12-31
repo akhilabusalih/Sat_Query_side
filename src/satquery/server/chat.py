@@ -11,8 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import history
+from . import history, orchestration
 from .status import MODEL
+from .geography import MapState, MapUpdate
 
 router = APIRouter(prefix="/api")
 active = {}
@@ -34,6 +35,7 @@ class Send(BaseModel):
     new: bool = False
     text: str = Field(default='', max_length=2000)
     retry: UUID | None = None
+    initial_map: MapState | None = None
 
 
 @router.get('/chats')
@@ -51,6 +53,22 @@ def get(chat: UUID, actor=Depends(history.local_actor)):
 def change(chat: UUID, data: Change, actor=Depends(history.local_actor)):
     history.edit(actor, chat, data.title, data.archived)
     return history.read(actor, chat)
+
+
+@router.get('/chats/{chat}/map')
+def read_map(chat: UUID, actor=Depends(history.local_actor)):
+    return history.read_map(actor, chat)
+
+
+@router.patch('/chats/{chat}/map')
+def update_map(chat: UUID, data: MapUpdate, actor=Depends(history.local_actor)):
+    return history.save_map(actor, chat, data)
+
+
+@router.get('/chats/{chat}/areas')
+def versions(chat: UUID, before: int = Query(2147483647, gt=0, le=2147483647),
+             actor=Depends(history.local_actor)):
+    return history.area_versions(actor, chat, before)
 
 
 @router.get('/runs/{run}/events')
@@ -160,10 +178,13 @@ async def send(chat: UUID, data: Send, actor=Depends(history.local_actor)):
             raise HTTPException(422, "Provide one message or retry the latest reply.")
         if len(data.text.encode()) > 1300:
             raise HTTPException(422, "Please shorten the message to 1,300 UTF-8 bytes.")
-        body, pairs = await asyncio.to_thread(history.start, actor, chat, data.run,
-                                              data.text, data.retry, data.new)
+        body, pairs, intent = await asyncio.to_thread(history.start, actor, chat, data.run,
+                                              data.text, data.retry, data.new, data.initial_map)
     except HTTPException as exc:
         await asyncio.to_thread(history.rejected, actor, data.run, exc.status_code)
         raise
+    if intent:
+        return StreamingResponse(iter([line(ndvi=intent, delta=orchestration.REPLY, done="complete")]),
+                                 media_type="application/x-ndjson")
     return StreamingResponse(generate(actor, chat, data.run, context(body, pairs)),
                              media_type="application/x-ndjson", headers={"Cache-Control":"no-store"})

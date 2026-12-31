@@ -182,6 +182,17 @@ year. Only the AOI windows for blue, green, red, NIR and SCL are read.
 Continuous bands use bilinear resampling and SCL uses nearest neighbour on one
 10 m UTM grid.
 
+The historical CLI and Streamlit use the registered `historical_vegetation`
+workflow. The final numerically valid NDVI pixels must also meet the annual
+coverage requirement. A rejected year remains a gap. A pair with no shared
+valid pixels produces no difference raster.
+
+In `run.json`, `outcome` separates execution, observation counts, common-pixel
+trend validity and limitations. Top-level `status` is `no_data` for zero usable
+years, `partial` for gaps or a withheld trend, and `success` for a complete
+series with a supported comparison. These checks address comparability within
+the configured policy. They do not establish geographic accuracy.
+
 Collection-1 reflectance scaling is verified independently for every selected
 asset: item-level `raster:bands` scale/offset must exactly match the remote COG
 header before the affine conversion is applied. The verified acquisitions use
@@ -518,8 +529,8 @@ Use **Unload model from memory** to release cached weights between experiments.
 ## Local chat
 
 This single-user React app saves chats in PostgreSQL and streams replies from
-Ollama. It is independent of the Streamlit analysis workflows. Qwen can answer
-questions but cannot run satellite analysis or read attachments in this chat.
+Ollama. You can run the annual NDVI workflow directly from the map.
+Qwen cannot approve runs or read attachments in this chat.
 
 **First run on Windows.** Use the Python environment from the quick start,
 Node.js 24 and the [local database binaries](#windows-database). Install the
@@ -608,13 +619,78 @@ Use the layers button to change map brightness independently of the app theme.
 3. Drag corners or undo edits. With keyboard focus on the map, use arrow
    keys to pan and Enter to place points at the center. The app rejects
    crossings and areas above 25 km². Areas are spherical estimates.
-4. **Confirm area** saves the selection in this browser for the current chat.
-   **Add to draft** inserts coordinates into editable text. Only Send submits
-   the text to Qwen. A saved area stays unchanged until replaced or removed.
-   Camera and boundary data do not sync via PostgreSQL.
+4. **Confirm area** stores the boundary in local PostgreSQL for the current
+   chat. A new unsent chat keeps the selection in this browser until the first
+   message is accepted. Draft edits do not replace a confirmed area.
+5. Reopen the chat to restore its last Chat, Split or Map view, map center,
+   zoom, split width, brightness and current boundary. In Chat, click the
+   area label to return to Split. A restored map requests online tiles.
+   For areas saved by older versions in this browser, review the old
+   selection and confirm once to save it in PostgreSQL.
+6. **Earlier areas** lists previous versions. Choose one to preview it,
+   then confirm to restore it as a new version. **Clear selection** followed
+   by **Remove saved area** records removal and retains the earlier shapes.
+   Moving the map never creates a new boundary version.
+7. **Add to draft** inserts coordinates into editable text. Saving the map
+   alone does not send coordinates to Qwen. Archived maps can be viewed.
+   Restore the chat to save changes. If another tab changed the same map,
+   **Reload saved map** discards unsaved changes and loads the database copy.
 
-These are planning tools. The chat cannot fetch imagery, validate administrative
-boundaries or execute satellite analysis. GeoLens still accepts rectangles only.
+### Run an annual NDVI comparison
+
+**Start from chat.** Send a message such as “Alappuzha 2021–2025 NDVI”.
+SatQuery opens Split view and centers a single recognized city from its local
+list. Check the location or enter coordinates. Place names do not establish
+an analysis boundary. Choose **Try Alappuzha sample** for the small test area
+or draw a rectangle. Check the years and select **Confirm area**. Once the
+rectangle is saved, the plan appears automatically in chat. If years are
+missing or you are using an already saved area, enter the years and choose
+**Review plan**. Review the bounds, provider and quality thresholds before
+**Approve & run**. You can decline instead. **Add to draft** is hidden
+during the active NDVI request.
+
+The result card shows observed dates, yearly valid coverage and mean NDVI
+where supported. Open the evidence details for limitations and the local
+record path. Reopening the chat restores the linked plan or result. The
+chat can also offer a matching recent result for the same area version and
+years in this conversation. To try a request sent before this feature was
+added, send it again. Existing replies are preserved.
+
+The local router recognizes explicit NDVI requests in English. Ask
+“What does NDVI measure?” for a general explanation. Model responses
+cannot authorize downloads. Opening the map still requests online tiles.
+
+**Start from the map.**
+
+1. In a saved chat, open **Split** or **Map** and confirm a rectangle up to
+   25 km². For a new chat, send the first message to save it. Polygons can
+   be saved but cannot be used for NDVI. No administrative boundary is inferred.
+2. Expand **Analysis & history** below the map. Choose 2–5 consecutive
+   years starting in 2017 or later. **Review plan** saves the exact area
+   version, dates, workflow and quality settings without querying imagery.
+3. Check the coordinates, seasonal window and provider. **Decline** closes
+   the plan. **Approve & run** sends search bounds and dates to Earth Search
+   and reads Sentinel-2 imagery for local processing. Leave the API running.
+4. Reopen **Analysis & history** for the original plan, observation dates,
+   coverage limitations and local record path. A completed run may have
+   missing years or no usable data. NDVI measures greenness, not hectares lost.
+   Files are under `outputs/geolens/analyses/<run UUID>/`.
+5. Choose **View on map** on a result with usable imagery. Switch between
+   **True color** and **NDVI**. Select acquisition dates and drag the divider
+   or focus it and use the arrow keys. Turn **Compare** off for a single date.
+   Invalid pixels show the basemap underneath. Use **Fit imagery** to recenter.
+6. **Mean NDVI** compares the same valid pixels across usable years.
+   **Coverage** shows the valid fraction of the area for each acquisition.
+   A dash means unavailable. Missing years are never interpolated.
+7. Leave the viewer open when switching chats to restore the result, layer,
+   dates, divider and chart. **Close imagery** returns to boundary editing.
+   Earlier results display their original boundary version. Keep the local
+   run directory intact. Reopening uses saved files without a satellite search.
+   Archived chats allow viewing without saving new settings.
+
+Changing the saved area invalidates pending plans. A run already approved
+stays with its original version. Reopening history never reruns it.
+Use one API worker. An interrupted run requires a new plan and approval.
 
 ## Local API
 

@@ -470,6 +470,29 @@ class InterpretationTests(unittest.TestCase):
 
 
 class ToolExecutionTests(unittest.TestCase):
+    def test_annual_outcomes_survive_vegetation_only_audit(self) -> None:
+        interpreted = interpret_request(
+            FakeProvider(interpretation_payload(vegetation=True)),
+            "Compare vegetation here from 2021 to 2025.",
+        )
+        plan = build_tool_plan(interpreted, confirm_aoi(DEMO_BOUNDS), current_year=2026)
+        for expected, available in [("partial", [2021, 2023, 2024, 2025]), ("no_data", [])]:
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                result = {
+                    "status": expected, "available_years": available,
+                    "missing_years": [y for y in range(2021, 2026) if y not in available],
+                    "outputs": {},
+                }
+                record, _ = execute_tool_plan(plan, root, root, root, runner=lambda *_: result)
+                saved = json.loads(Path(record["outputs"]["assistant_record"]).read_text())
+                self.assertEqual(saved["execution_status"], "completed")
+                self.assertEqual(saved["status"], expected)
+                tool = saved["tool_executions"][0]
+                self.assertEqual(tool["status"], expected)
+                self.assertEqual(tool["outcome"]["available_count"], len(available))
+                self.assertEqual(tool["outcome"]["trend_validity"], "withheld")
+
     def test_combined_execution_is_recorded_as_partial_support(self) -> None:
         provider = FakeProvider(interpretation_payload(vegetation=True, construction=True))
         interpreted = interpret_request(
@@ -479,7 +502,14 @@ class ToolExecutionTests(unittest.TestCase):
         plan = build_tool_plan(interpreted, confirm_aoi(DEMO_BOUNDS), current_year=2026)
 
         def successful_runner(_request, _output_root, _cache_root):
-            return {"outputs": {}, "available_years": [2021], "missing_years": [2022]}
+            years = list(_request.years)
+            return {
+                "outputs": {}, "available_years": years, "missing_years": [],
+                "common_valid_trend": {
+                    "sufficient": True, "pixels": 10,
+                    "annual_statistics": [{"year": year, "mean": 0.3} for year in years],
+                },
+            }
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

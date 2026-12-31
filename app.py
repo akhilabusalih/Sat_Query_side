@@ -34,6 +34,7 @@ from satquery.geolens import (  # noqa: E402
     save_prepared_pair,
     validate_result_record,
 )
+from satquery.workflows import resolve as resolve_workflow
 from satquery.historical import (  # noqa: E402
     DEFAULT_AREA_LIMIT_SQUARE_KM,
     DEMO_AOI_LABEL,
@@ -48,7 +49,6 @@ from satquery.historical import (  # noqa: E402
     activate_confirmed_aoi,
     build_request,
     confirm_aoi,
-    run_historical,
     update_aoi_state,
 )
 from satquery.infrastructure import (  # noqa: E402
@@ -630,6 +630,12 @@ def _show_historical_result(
     assistant_execution: Mapping[str, Any] | None = None,
 ) -> None:
     st.subheader("Historical vegetation timeline")
+    if outcome := record.get("outcome"):
+        st.caption(
+            f"Execution {outcome['execution_status']} · "
+            f"{outcome['available_count']}/{outcome['requested_count']} usable years · "
+            f"Common-pixel comparison {outcome['trend_validity']}"
+        )
     if answer:
         st.markdown("## GeoLens answer")
         st.markdown(str(answer.get("text", "")))
@@ -876,8 +882,8 @@ def _manual_historical_request(confirmed: ConfirmedAOI) -> None:
             try:
                 with st.status("Searching and processing annual observations...", expanded=True) as status:
                     st.write("Using bounded Earth Search queries and cached AOI windows where available")
-                    result = run_historical(
-                        validated_request,
+                    result = resolve_workflow("historical_vegetation").execute(
+                        validated_request, validated_request.record(),
                         GEOLENS_OUTPUTS / "historical",
                         HISTORICAL_CACHE,
                     )

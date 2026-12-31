@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -13,13 +13,14 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+from satquery.evidence import assess_annual
+from satquery.workflows import HistoricalRunner, resolve
 from satquery.geolens import create_unique_run_directory
 from satquery.historical import (
     ConfirmedAOI,
     HistoricalRequest,
     HistoricalValidationError,
     build_request,
-    run_historical,
 )
 
 
@@ -42,7 +43,6 @@ MISSING_FIELDS = (
 )
 
 JsonTransport = Callable[[str, Mapping[str, Any] | None, float], dict[str, Any]]
-HistoricalRunner = Callable[[HistoricalRequest, Path, Path], dict[str, Any]]
 
 
 class LanguageModelError(RuntimeError):
@@ -780,7 +780,7 @@ def execute_tool_plan(
     output_root: Path,
     historical_output_root: Path,
     cache_root: Path,
-    runner: HistoricalRunner = run_historical,
+    runner: HistoricalRunner | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Execute only the predefined validated historical tool and audit the outcome."""
     run_directory = create_unique_run_directory(output_root, "assistant")
@@ -804,19 +804,22 @@ def execute_tool_plan(
             })
             executions.append(execution)
             continue
-        if tool.get("tool") != "historical_vegetation" or plan.historical_request is None:
-            execution.update({
-                "status": "failed",
-                "error": "ready tool has no validated predefined implementation",
-                "result_references": None,
-            })
-            executions.append(execution)
-            continue
         try:
-            historical_result = runner(plan.historical_request, historical_output_root, cache_root)
-            observations = structured_historical_observations(historical_result)
+            if plan.historical_request is None:
+                raise ValueError("Missing validated historical request")
+            workflow = resolve(tool["tool"])
+            if runner is not None:  # Injectable transport for offline regression tests.
+                workflow = replace(workflow, run=runner)
+            result = workflow.execute(
+                plan.historical_request, tool["validated_arguments"], historical_output_root, cache_root,
+            )
+            outcome = assess_annual(result, plan.historical_request.years)
+            observations = structured_historical_observations(result)
+            historical_result = result
             execution.update({
-                "status": "success",
+                "status": outcome.status,
+                "capability_version": workflow.version,
+                "outcome": outcome.record(),
                 "result_references": {
                     "execution_record": historical_result.get("outputs", {}).get("execution_record"),
                     "summary": historical_result.get("outputs", {}).get("summary"),
@@ -833,7 +836,7 @@ def execute_tool_plan(
                 "result_references": None,
                 "structured_observations": [{
                     "change_type": "vegetation_greenness_ndvi",
-                    "requested_years": list(plan.historical_request.years),
+                    "requested_years": list(plan.historical_request.years) if plan.historical_request else [],
                     "actual_dates": [],
                     "count": None,
                     "area_square_metres": None,
@@ -845,19 +848,24 @@ def execute_tool_plan(
                 }],
             })
         executions.append(execution)
-    successful = any(item["status"] == "success" for item in executions)
-    failed = any(item["status"] == "failed" for item in executions)
-    not_run = any(item["status"] == "not_run" for item in executions)
-    if successful:
-        execution_status = "partial" if failed or not_run else "success"
-    elif failed:
+    statuses = {item["status"] for item in executions}
+    if "partial" in statuses or ("success" in statuses and len(statuses) > 1):
+        execution_status = "partial"
+    elif "success" in statuses:
+        execution_status = "success"
+    elif "failed" in statuses:
         execution_status = "failed"
+    elif "no_data" in statuses:
+        execution_status = "no_data"
     else:
         execution_status = "not_run"
     record: dict[str, Any] = {
         "schema_version": 1,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "status": execution_status,
+        "execution_status": (
+            "failed" if "failed" in statuses else "not_run" if execution_status == "not_run" else "completed"
+        ),
         "original_request": plan.interpretation.original_request,
         "provider": {
             "name": plan.interpretation.provider,
@@ -1094,6 +1102,10 @@ def _render_claim(claim_id: str, compact: Mapping[str, Any]) -> str:
         }
         raw_analysis = str(issue.get("analysis") or "requested")
         analysis = labels.get(raw_analysis, raw_analysis.replace("_", " "))
+        if issue["status"] == "partial":
+            return f"The {analysis} workflow completed with limited evidence."
+        if issue["status"] == "no_data":
+            return f"The {analysis} workflow completed without usable observations."
         if issue["status"] == "not_run":
             return f"The requested {analysis} analysis was not run. {issue.get('reason')}"
         return f"The requested {analysis} analysis did not complete, so no finding is reported for it."

@@ -1,3 +1,4 @@
+import type {MapState} from '../map/useGeography'
 import {useEffect,useRef,useState} from 'react'
 import {api,stream,type Conversation,type Summary,type Activity} from './api'
 
@@ -80,7 +81,7 @@ export function useHistory(id:string,query:string,select:(id:string)=>void,warn:
       refresh()
     } catch(error){report(error)}
   }
-  async function send(text:string, files:File[], commit:(key:string)=>void, retry?:string) {
+  async function send(text:string, files:File[], commit:(key:string,ndvi:boolean)=>void, retry?:string, initial_map?:MapState) {
     if(lock.current || running || !available || (id && !current)) return
     if(!retry && !text) {warn('Enter a text question. Files are preview-only.');return}
     const key=id || crypto.randomUUID(), run=crypto.randomUUID()
@@ -88,14 +89,14 @@ export function useHistory(id:string,query:string,select:(id:string)=>void,warn:
     busy(key);stage('Saving message');warn('')
     let accepted=false
     try {
-      await stream(key,{run,new:!id,...(retry?{retry}:{text})},packet=>{
+      await stream(key,{run,new:!id,initial_map,...(retry?{retry}:{text})},packet=>{
         if(!accepted){
           accepted=true
           const chat=current ?? {id:key,title:text.slice(0,60),archived:false,messages:[]}
           set(prev=>({...prev,[key]:{...chat,messages:[...chat.messages,
             {text,files,role:'user',run,status:'complete'},
             {text:'',role:'assistant',run,status:'running'}]}}))
-          commit(key)
+          commit(key,!!packet.ndvi)
           refresh()
         }
         if(packet.status) stage(packet.status)
@@ -104,7 +105,7 @@ export function useHistory(id:string,query:string,select:(id:string)=>void,warn:
           set(prev=>{
             const chat=prev[key]
             return {...prev,[key]:{...chat,messages:chat.messages.map(m=>m.run===run && m.role==='assistant'
-              ? {...m,text:m.text+(packet.delta??''),status:packet.done??m.status} : m)}}
+              ? {...m,ndvi:packet.ndvi,text:m.text+(packet.delta??''),status:packet.done??m.status} : m)}}
           })
         }
       })

@@ -14,6 +14,25 @@ available = all(importlib.util.find_spec(m) for m in ('sqlalchemy','httpx','fast
 
 @unittest.skipUnless(available, "Optional API dependencies")
 class Checks(unittest.TestCase):
+    def test_map_validation(self):
+        from satquery.server.geography import Boundary, MapState
+        sample = dict(points=[[9.48,76.34],[9.48,76.36],[9.50,76.36],[9.50,76.34]],
+                      source="Sample", shape="Rectangle", confirmed=True)
+        self.assertAlmostEqual(Boundary(**sample).area_km2(), 4.87805, places=4)
+        for invalid in [
+            dict(confirmed=False), dict(points=[[0,0],[0,1],[1,1],[1,0]]),
+            dict(shape="Polygon", points=[[0,0],[.01,.01],[.01,0],[0,.01]]),
+            dict(shape="Polygon", points=[[0,179],[0,-179],[.01,179]]),
+            dict(points=[[0,0],[0,.01],[.01,.008],[.01,0]]),
+            dict(shape="Polygon", points=[[0,0],[0,.01],[0,.02]]),
+            dict(shape="Polygon", points=[[0,0],[0,.01],[0,.01],[.01,0]]),
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                Boundary(**(sample | invalid))
+        for view in [[91,0,5],[0,0,20],[0,0,False],[0,float("nan"),5]]:
+            with self.assertRaises(ValueError):
+                MapState(mode="Map",view=view,dim=True,width=36,area=None)
+
     def test_context(self):
         from satquery.server.chat import context
         items = context('Now', [('recent','answer'),('older','x'*1500)])
@@ -67,12 +86,50 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                     async def broken(*args):
                         raise httpx.ConnectError("offline")
                         yield
-                    data = dict(run=str(run), new=True, text="Reply with OK")
+                    area = dict(points=[[9.48,76.34],[9.48,76.36],[9.50,76.36],[9.50,76.34]],
+                                source="Sample", shape="Rectangle", confirmed=True)
+                    initial = dict(area=area,mode="Split",view=[9.49,76.35,14],width=40,dim=False)
+                    data = dict(run=str(run), new=True, text="Reply with OK", initial_map=initial)
                     with patch.object(chat,'tokens',chat.tokens if os.getenv("SATQUERY_TEST_MODEL")=='1' else stub):
                         r = await client.post(path+'/messages', json=data)
                         self.assertEqual(r.status_code,200,r.text)
                         self.assertEqual(json.loads(r.text.splitlines()[-1])['done'],'complete', r.text)
                     engine.dispose()
+                    url = path + '/map'
+                    stored = (await client.get(url)).json()
+                    self.assertEqual([stored[k] for k in initial], list(initial.values()))
+                    self.assertEqual(stored["version"], 1)
+                    update = initial | dict(revision=stored["revision"],view=[10,77,12])
+                    pan = (await client.patch(url,json=update)).json()
+                    self.assertEqual(pan["version"],1)
+                    self.assertEqual(pan["areaId"],stored["areaId"])
+                    self.assertEqual((await client.patch(url,json=update)).status_code,409)
+                    polygon = dict(area,shape="Polygon",points=area["points"][:3])
+                    update.update(revision=pan["revision"],area=polygon)
+                    changed = (await client.patch(url,json=update)).json()
+                    self.assertEqual(changed["version"],2)
+                    self.assertNotEqual(changed["areaId"],stored["areaId"])
+                    update.update(revision=changed["revision"],area=None)
+                    removed = (await client.patch(url,json=update)).json()
+                    self.assertEqual(removed["version"],3)
+                    self.assertIsNone(removed["area"])
+                    versions = (await client.get(path+'/areas')).json()
+                    self.assertEqual([v["area"] for v in versions],[None,polygon,area])
+                    update.update(revision=removed["revision"],area=area)
+                    restored = (await client.patch(url,json=update)).json()
+                    self.assertEqual(restored["version"],4)
+                    self.assertEqual((await client.get(path+'/areas?before=2')).json(),versions[-1:])
+                    with self.assertRaises(HTTPException):
+                        h.read_map(uuid4(),cid)
+                    with self.assertRaises(HTTPException):
+                        h.area_versions(uuid4(),cid,10)
+                    with self.assertRaises(DBAPIError), engine.begin() as db:
+                        db.exec_driver_sql("UPDATE study_areas SET version=version")
+                    other = uuid4()
+                    h.start(actor,other,uuid4(),"Other",None,True)
+                    self.assertIsNone(h.read_map(actor,other)["area"])
+                    engine.dispose()
+                    self.assertEqual((await client.get(url)).json(),restored)
                     saved = (await client.get(path)).json()
                     self.assertTrue(saved['messages'][1]['text'])
                     self.assertEqual((await client.post(path+'/messages',json=data)).status_code,409)
@@ -93,6 +150,8 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(h.events(actor,run)[-1]['event'],'complete')
                     h.edit(actor,cid,'New name',True)
                     self.assertTrue(h.read(actor,cid)['archived'])
+                    update.update(revision=restored["revision"])
+                    self.assertEqual((await client.patch(url,json=update)).status_code,409)
                     with self.assertRaises(DBAPIError), engine.begin() as db:
                         db.exec_driver_sql('UPDATE audit_events SET event=event')
         finally:

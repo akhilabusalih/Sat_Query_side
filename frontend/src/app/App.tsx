@@ -10,9 +10,10 @@ import {useVoice} from '../features/chat/useVoice'
 import { Button } from '../shared/Button'
 
 import {Services} from '../features/chat/Services'
-import {readArea, measure, type Boundary} from '../features/map/area'
+import {NdviCard} from '../features/chat/NdviCard'
+import {places,emptyArea, measure, type Boundary} from '../features/map/area'
 const StudyMap=lazy(()=>import('../features/map/StudyMap'))
-type Mode = 'Chat'|'Split'|'Map'
+import {payload,useGeography,type Mode} from '../features/map/useGeography'
 
 const suggestions = [
   {icon: Leaf, title: 'Explore NDVI', prompt: 'What does NDVI measure?'},
@@ -58,24 +59,18 @@ export function App() {
   useEffect(()=>{localStorage.setItem('satquery.chat',id)},[id])
   const [light, theme] = useState(()=>localStorage.getItem('satquery.theme')==='light')
   useEffect(()=>{localStorage.setItem('satquery.theme',light?'light':'dark')},[light])
-  const [mode,layout]=useState<Mode>('Chat')
-  const [width,resizeChat]=useState(36)
-  const [area,setArea]=useState(()=>readArea(id))
-  useEffect(()=>setArea(readArea(id)),[id])
+  const [dragWidth,resizeChat]=useState<number|null>(null)
   const beforeMap=useRef(false)
   const [mapOpened,openMap]=useState(false)
   function switchMode(next:Mode){
-    if(mode==='Chat' && next!=='Chat') {
-      beforeMap.current=open
-      openMap(true)
-      sidebar(false)
-    }
-    if(next==='Chat' && mode!=='Chat') sidebar(!compact.matches && beforeMap.current)
-    layout(next)
+    if(!geo.ready) return
+    geo.change({mode:next})
   }
   function saveArea(value:Boundary){
-    localStorage.setItem('satquery.area.'+id,JSON.stringify(value))
-    setArea(value)
+    const review=activeNdvi && value.confirmed
+    if(review) follow.current=true
+    setConfirmation(review?{turn:activeNdvi,area:value}:null)
+    geo.change({area:value.confirmed?value:null,...(review?{mode:'Split' as const}:{})})
   }
   function insert(){
     const km=measure(area.points).km
@@ -98,6 +93,35 @@ export function App() {
   const searchBox = useRef<HTMLInputElement>(null)
   const history = useHistory(id,query,select,warn)
   const {current,running,pending} = history
+  const geo=useGeography(id,!!current?.archived)
+  const {mode,dim,view,version}=geo.data
+  const [launch,setLaunch]=useState<{chat:string;text:string}|null>(null)
+  const [focus,setFocus]=useState<{chat:string;point:[number,number]}|null>(null)
+  const [editingArea,setEditingArea]=useState(false)
+  const [confirmation,setConfirmation]=useState<{turn:string;area:Boundary}|null>(null)
+  const [inactiveTurn,setInactiveTurn]=useState<string|null>(null)
+  const last=current?.messages.at(-1)
+  const task=last?.ndvi && !current?.archived?last.run:null
+  const activeNdvi=task!==inactiveTurn?task:null
+  useEffect(()=>{setConfirmation(null)},[id,task,geo.error])
+  useEffect(()=>{
+    if(!geo.ready || !launch || launch.chat!==id) return
+    const names=Object.keys(places).filter(k=>launch.text.toLowerCase().split(/[^a-z]+/).includes(k.toLowerCase()))
+    const point=names.length===1?places[names[0]]:null
+    geo.change({mode:'Split',viewer:null,...(point?{view:[...point,13] as [number,number,number]}:{})})
+    setFocus(point?{chat:id,point}:null)
+    setLaunch(null)
+  },[geo.ready,id,launch])
+  const area=geo.data.area??emptyArea
+  const width=dragWidth??geo.data.width
+  const showingMap=mode!=='Chat'
+  useEffect(()=>{
+    if(showingMap){
+      beforeMap.current=open
+      openMap(true)
+      sidebar(false)
+    } else if(mapOpened) sidebar(!compact.matches && beforeMap.current)
+  },[showingMap])
   const draft = session.drafts[id] ?? ''
   const term = query.trim().toLowerCase()
   const files = session.files[id] ?? []
@@ -127,10 +151,12 @@ export function App() {
       localStorage.removeItem('satquery.area.')
       localStorage.removeItem('satquery.view.')
     }
-    setArea(readArea(key))
-    switchMode('Chat')
+    if(key===id) geo.reload()
+    if(showingMap) sidebar(!mobile && beforeMap.current)
+    resizeChat(null)
     openMap(false)
     setUndo(null)
+    setLaunch(null);setFocus(null);setEditingArea(false)
     navigation.current++
     voice.cancel()
     history.close()
@@ -152,21 +178,20 @@ export function App() {
     follow.current=true
     const position = navigation.current
     setUndo(null)
-    void history.send(text,retry?[]:files,key=>{
+    void history.send(text,retry?[]:files,(key,ndvi)=>{
+      if(ndvi && navigation.current===position) setLaunch({chat:key,text})
       if(!retry) {
         update(s=>accepted(s,id,text,files))
         if(!id && navigation.current===position) {
-          if(area.confirmed) {
-            localStorage.setItem('satquery.area.'+key,JSON.stringify(area))
-            localStorage.removeItem('satquery.area.')
-          }
+          localStorage.removeItem('satquery.area.')
+          localStorage.removeItem('satquery.view.')
           showArchived(false)
           select(key)
           search('')
           if(mobile) sidebar(false)
         }
       }
-    },retry)
+    },retry,!id?payload(geo.data):undefined)
   }
   useEffect(()=>{
     if(thread.current && follow.current) thread.current.scrollTop = thread.current.scrollHeight
@@ -234,14 +259,18 @@ export function App() {
         </div>}
         <div className="modes" role="group" aria-label="Workspace view">
           {(['Chat','Split','Map'] as const).map(v=><button key={v} aria-pressed={mode===v}
-            disabled={recording && v==='Map'} onClick={()=>switchMode(v)}>{v}</button>)}
+            disabled={!geo.ready || (recording && v==='Map')} onClick={()=>switchMode(v)}>{v}</button>)}
         </div>
         <Button className="theme" aria-label={light?'Use dark theme':'Use light theme'} onClick={()=>theme(!light)}>
           {light?<Moon/>:<Sun/>}
         </Button>
       </header>
+      {geo.error && <div role="alert" className="map-sync">{geo.error}
+        <button onClick={geo.reload}>Reload saved map</button></div>}
+      {geo.legacy && mode==='Chat' && <button className="area-note" onClick={()=>switchMode('Split')}>
+        Review previous browser area to save it in this chat</button>}
       <div className="panes" data-mode={mode} style={{gridTemplateColumns:mode==='Split'?`clamp(320px,${width}%,calc(100% - 370px)) 8px minmax(0,1fr)`:'1fr'}}>
-      {mode!=='Map' && <section className={current?'active':'welcome'}>
+      {(mode!=='Map' || task) && <section style={mode==='Map'?{display:'none'}:undefined} className={current?'active':'welcome'}>
         {current ? <div className="reading">
           <div className="thread" ref={thread} tabIndex={0} aria-label="Conversation" role="region"
             onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<2}}>
@@ -256,6 +285,14 @@ export function App() {
             {message.status!=='complete' && <div role="status">{message.status==='running'?
               history.progress||'Generating reply':message.status==='failed'?'Qwen unavailable. Check Ollama and retry.':
               message.status==='limited'?'Reply reached the length limit.':message.status}</div>}
+            {message.ndvi && geo.ready && <NdviCard chat={id} turn={message.run} intent={message.ndvi}
+              version={version} area={area} readOnly={current.archived}
+              activity={task===message.run?setInactiveTurn:undefined}
+              confirmedNow={confirmation?.turn===message.run && confirmation.area===area}
+              consume={()=>setConfirmation(null)} split={mode==='Split' && !geo.data.viewer}
+              blocked={!!geo.saving || !!geo.error || editingArea}
+              show={viewer=>geo.change({mode:'Split',viewer})}
+              reveal={()=>{if(follow.current && thread.current) thread.current.scrollTop=thread.current.scrollHeight}}/>}
             <div className="tools">
               {message.text && <Button aria-label="Copy reply" title="Copy" onClick={()=>navigator.clipboard.writeText(message.text).catch(()=>warn('Clipboard unavailable.'))}><Copy/></Button>}
               {i===current.messages.length-1 && !pending && !running && !current.archived &&
@@ -271,7 +308,7 @@ export function App() {
           <p className="subtitle">Plan a satellite comparison, choose imagery or define a study area.</p>
         </>}
         {area.confirmed && <button className="area-note" onClick={()=>switchMode('Split')}>
-          <BoxSelect/>{area.source} area · {measure(area.points).km?.toFixed(3)} km² · Review
+          <BoxSelect/>{area.source} area {version>0 && !geo.saving && !geo.error && <>v{version}</>} · {measure(area.points).km?.toFixed(3)} km² · Review
         </button>}
         <form onSubmit={e=>{e.preventDefault();send()}}>
           {files.length>0 && <div className="attachments">{files.map((file,i)=>
@@ -320,16 +357,20 @@ export function App() {
       {mode==='Split' && <div className="splitter" role="separator" aria-label="Resize chat" tabIndex={0}
         aria-orientation="vertical" aria-valuenow={width} aria-valuemin={28} aria-valuemax={58}
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerUp={()=>{geo.change({width});resizeChat(null)}}
+        onPointerCancel={()=>resizeChat(null)}
         onPointerMove={e=>{
           if(!e.currentTarget.hasPointerCapture(e.pointerId)) return
           const box=e.currentTarget.parentElement!.getBoundingClientRect()
           resizeChat(Math.round(Math.max(28,Math.min(58,100*(e.clientX-box.left)/box.width))))
         }}
         onKeyDown={e=>{
-          if(e.key==='ArrowLeft'||e.key==='ArrowRight') resizeChat(Math.min(58,Math.max(28,width+(e.key==='ArrowRight'?2:-2))))
+          if(e.key==='ArrowLeft'||e.key==='ArrowRight') geo.change({width:Math.min(58,Math.max(28,width+(e.key==='ArrowRight'?2:-2)))})
         }}/>}
-      {mapOpened && <Suspense key={id} fallback={<p>Opening map…</p>}>
-        <StudyMap chatId={id} area={area} save={saveArea} insert={insert} hidden={mode==='Chat'} canInsert={!recording && !current?.archived}/>
+      {geo.ready && (mapOpened || showingMap) && <Suspense key={id} fallback={<p>Opening map…</p>}>
+        <StudyMap chatAnalysis={!!activeNdvi} focus={focus?.chat===id?focus:undefined} editingArea={setEditingArea} viewer={geo.data.viewer} chatId={id} area={area} save={saveArea} legacy={geo.legacy}
+          version={version} dim={dim} view={view} update={geo.change} readOnly={!!current?.archived}
+          saving={!!geo.saving} failedSave={!!geo.error} insert={insert} hidden={mode==='Chat'} canInsert={!recording && !current?.archived}/>
       </Suspense>}
       </div>
     </main>
