@@ -552,3 +552,8 @@ Keep `README.md` and technical documentation aligned with actual behavior when c
 ### 88 — 2026-12-31 — Stage local chat and map workspace checkpoint
 
 - Staged 39 files on main including source, migration, tests, dependency manifests, documentation and six UI mockups. Verified both ignore files exclude local environments, weights, data, caches, dependencies and builds. No tracked ignored files or common credential pattern matches found. Staged whitespace check passed. No ignore changes, commit or push.
+
+### 89 — 2026-12-31 — Published local AI chat, dictation and map workspace
+
+- With owner approval, committed the 39 files from entry 88 using the agreed message and pushed [98e0893](https://github.com/akhilabusalih/Sat_Query_side/commit/98e089325802f70d2c5ac3bebd9a7234ba2dfaee) to GitHub main. Verified the remote branch matched the local commit after the push.
+- This checkpoint includes FastAPI, PostgreSQL chat history, Ollama, hybrid Whisper dictation, the Version 6 workspace, browser-local study areas, conversation navigation, tests and documentation. Local weights, databases and generated artifacts remain outside Git. No new runtime tests during publication.
