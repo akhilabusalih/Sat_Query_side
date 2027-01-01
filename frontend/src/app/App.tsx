@@ -1,3 +1,4 @@
+import {Workspace} from '../features/map/workspace'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { BoxSelect, Archive, ArchiveRestore, Copy, Pencil, RotateCw, Square, ArrowUp, Image, Leaf, MessageSquare, Mic, Moon, PanelLeft, Plus, Satellite, Search, Sun, X } from 'lucide-react'
 import {ConversationNavigator} from '../features/chat/ConversationNavigator'
@@ -64,6 +65,7 @@ export function App() {
   const [mapOpened,openMap]=useState(false)
   function switchMode(next:Mode){
     if(!geo.ready) return
+    if(next==='Map') sidebar(false)
     geo.change({mode:next})
   }
   function saveArea(value:Boundary){
@@ -88,6 +90,7 @@ export function App() {
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
+  const [slot,setSlot]=useState<HTMLDivElement|null>(null)
   const thread = useRef<HTMLDivElement>(null)
   const panelButton = useRef<HTMLButtonElement>(null)
   const searchBox = useRef<HTMLInputElement>(null)
@@ -269,6 +272,11 @@ export function App() {
         <button onClick={geo.reload}>Reload saved map</button></div>}
       {geo.legacy && mode==='Chat' && <button className="area-note" onClick={()=>switchMode('Split')}>
         Review previous browser area to save it in this chat</button>}
+      <Workspace.Provider value={{slot,mapOnly:mode==='Map',cite:recording || current?.archived?undefined:reference=>{
+        edit([draft,reference].filter(Boolean).join(' '))
+        if(mode==='Map') switchMode('Split')
+        requestAnimationFrame(()=>input.current?.focus())
+      }}}>
       <div className="panes" data-mode={mode} style={{gridTemplateColumns:mode==='Split'?`clamp(320px,${width}%,calc(100% - 370px)) 8px minmax(0,1fr)`:'1fr'}}>
       {(mode!=='Map' || task) && <section style={mode==='Map'?{display:'none'}:undefined} className={current?'active':'welcome'}>
         {current ? <div className="reading">
@@ -300,6 +308,7 @@ export function App() {
               <button onClick={()=>history.show(message.run)}>View details</button>
             </div>
           </article>)}
+          <div ref={setSlot} className="evidence-slot"/>
           </div>
           </div>
         </div> : <>
@@ -347,7 +356,8 @@ export function App() {
           {current?.archived && <div className="voice-hint">Restore this conversation to continue.</div>}
           {!running && pending && <div role="status" className="voice-hint">{history.progress||'Another chat is generating'}</div>}
         </form>
-        {!open && <small className="session-note">{history.label}</small>}
+        {!open && (!history.available || history.services?.ollama!=='listed') &&
+          <small className="session-note" role="status">{history.label}</small>}
         {!current && !recording && <div className="prompts">
           {suggestions.map(({icon:Icon,title,prompt})=><button key={title} onClick={()=>{edit(prompt);input.current?.focus()}}>
             <Icon/>{title}
@@ -373,6 +383,7 @@ export function App() {
           saving={!!geo.saving} failedSave={!!geo.error} insert={insert} hidden={mode==='Chat'} canInsert={!recording && !current?.archived}/>
       </Suspense>}
       </div>
+      </Workspace.Provider>
     </main>
     {history.events && <div role="dialog" aria-label="Reply activity" className="activity">
       <div className="bar"><strong>Reply activity</strong><Button aria-label="Close activity" onClick={history.close}><X/></Button></div>

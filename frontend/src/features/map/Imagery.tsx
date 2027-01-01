@@ -1,3 +1,5 @@
+import {changeViews} from './changeViews'
+import {Timeline} from './Timeline'
 import {useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import L from 'leaflet'
@@ -6,7 +8,9 @@ import {api} from '../chat/api'
 import type {Viewer} from './useGeography'
 
 type Observation={year:number; date:string|null; coverage:number|null; mean:number|null}
+type Month={period:number;label:string;coverage:number|null;mean:number|null;dates:string[];status:string}
 export type Evidence={version:number;bounds:[number,number,number,number];validity:string;
+  buildings?:{year:number;date:string|null;estimate:number|null}[];months?:Month[];outcome?:{screened:number;usable:number;failed:number;incomplete_searches:number[]}
   coverage:number;pixels:number;years:Observation[]}
 type Props={fitResult:{current:boolean};map:L.Map;chat:string;viewer:Viewer;version:number;save:(v:Viewer|null)=>void}
 
@@ -39,6 +43,24 @@ function Chart({data,metric}:{data:Evidence;metric:Viewer['chart']}){
   </>
 }
 
+function MonthlyChart({months,metric,left,right}:{months:Month[];metric:Viewer['chart'];left:number;right?:number}){
+  const year=Math.floor(left/100)
+  const selected=months.filter(m=>m.period===left || m.period===right)
+  return <>
+    <div className="month-grid" aria-label={'Monthly values for '+year}>
+      {months.filter(m=>Math.floor(m.period/100)===year).map(m=>{
+        const value=m[metric==='ndvi'?'mean':'coverage']
+        return <div key={m.period} data-selected={selected.includes(m)} title={m.label+' · '+m.status}>
+          <span>{new Date(2000,m.period%100-1,1).toLocaleString('en',{month:'short'})}</span>
+          <strong>{value==null?'—':metric==='ndvi'?value.toFixed(3):(value*100).toFixed(0)+'%'}</strong>
+        </div>
+      })}
+    </div>
+    {selected.map(m=><p key={m.period}>{m.label} · {m.dates.length} passes · {((m.coverage??0)*100).toFixed(1)}% valid · {m.status}</p>)}
+    <p>Median NDVI per location · Coverage varies by month · — unavailable</p>
+  </>
+}
+
 export function Imagery({fitResult,map,chat,viewer,save,version}:Props){
   const path='/chats/'+chat+'/analyses/'+viewer.run+'/viewer'
   const [data,setData]=useState<Evidence>()
@@ -49,7 +71,10 @@ export function Imagery({fitResult,map,chat,viewer,save,version}:Props){
   const position=useRef(split)
   const redraw=useRef(()=>{})
   const {left,right,compare,layer,chart}=viewer
-  const change=(patch:Partial<Viewer>)=>save({...viewer,split,...patch})
+  const extension=changeViews.find(e=>e.supports(data))
+  const changing=layer==='changes'
+  const change=(patch:Partial<Viewer>)=>save({...viewer,split,...patch,
+    ...(patch.left!==undefined && patch.display===undefined && viewer.display?{display:{...viewer.display,selected:undefined}}:{})})
 
   useEffect(()=>{
     let active=true
@@ -68,23 +93,22 @@ export function Imagery({fitResult,map,chat,viewer,save,version}:Props){
     count(0)
     const bounds=extent(data.bounds)
     const group=L.layerGroup().addTo(map)
-    const layers=(compare?[left,right]:[left]).map(year=>
+    const layers=changing?[]:(compare?[left,right]:[left]).map(year=>
       L.imageOverlay('/api'+path+'/'+year+'/'+layer,bounds,{
-        className:'sentinel',alt:'Sentinel-2 '+layer+' '+year
+        className:'sentinel',alt:(extension?.title??'Sentinel-2')+' '+layer+' '+year
       }).on('load',()=>count(n=>n+1)).on('error',()=>report('Saved imagery unavailable. Check the local run files.')).addTo(group))
-    L.rectangle(bounds,{interactive:false,fill:false,weight:1.5,color:'#48d6ff'}).addTo(group)
+    L.rectangle(bounds,{interactive:false,fill:false,weight:1,dashArray:'5 5',color:'#48d6ff'}).addTo(group)
     function clip(){
       if(!compare || !track.current) return
-      const box=map.getContainer().getBoundingClientRect()
-      const rect=layers[0].getElement()?.getBoundingClientRect()
-      if(!rect) return
-      const x=Math.max(box.left,rect.left), end=Math.min(box.right,rect.right)
-      const y=Math.max(box.top,rect.top), bottom=Math.min(box.bottom,rect.bottom)
+      const size=map.getSize()
+      const nw=map.latLngToContainerPoint(bounds.getNorthWest())
+      const se=map.latLngToContainerPoint(bounds.getSouthEast())
+      const x=Math.max(0,nw.x),end=Math.min(size.x,se.x)
+      const y=Math.max(0,nw.y),bottom=Math.min(size.y,se.y)
       track.current.hidden=end<=x || bottom<=y
       if(track.current.hidden) return
-      Object.assign(track.current.style,{left:(x-box.left)+'px',width:(end-x)+'px',
-        top:(y-box.top)+'px',height:(bottom-y)+'px'})
-      const percent=((x-rect.left)*100+(end-x)*position.current)/rect.width
+      Object.assign(track.current.style,{transform:'translate3d('+x+'px,'+y+'px,0)',width:(end-x)+'px',height:(bottom-y)+'px'})
+      const percent=((x-nw.x)*100+(end-x)*position.current)/(se.x-nw.x)
       layers.forEach((overlay,index)=>{
         const image=overlay.getElement()
         if(image) image.style.clipPath=index===0?'inset(0 '+(100-percent)+'% 0 0)':'inset(0 0 0 '+percent+'%)'
@@ -101,47 +125,50 @@ export function Imagery({fitResult,map,chat,viewer,save,version}:Props){
     }
   },[map,data,path,left,right,compare,layer,fitResult])
 
-  const usable=data?.years.filter(x=>x.date)??[]
-  function picker(side:'left'|'right'){
-    const other=side==='left'?'right':'left'
-    return <select aria-label={compare?side+' acquisition':'Acquisition'} value={viewer[side]}
-      onChange={e=>{
-        const year=Number(e.target.value)
-        change(year===viewer[other]?{[side]:year,[other]:viewer[side]}:{[side]:year})
-      }}>
-      {usable.map(x=><option key={x.year} value={x.year}>{x.date}</option>)}
-    </select>
-  }
+  const months=data?.months
+  const label=(period:number)=>months?.find(m=>m.period===period)?.label??String(period)
+  const ticks=(data && extension?extension.ticks(data):undefined)??
+    months?.map(m=>({period:m.period,label:m.label,available:!!m.dates.length}))??
+    data?.years.map(y=>({period:y.year,label:y.date??String(y.year),available:!!y.date}))??[]
+  const usable=ticks.filter(t=>t.available)
   return <div className="imagery">
     <div className="imagery-row">
-      <strong>Sentinel-2 {data && '· Area v'+data.version}</strong>
+      <strong>{extension?.title??'Sentinel-2'} {data && '· Area v'+data.version}</strong>
       {data && data.version!==version && <span>Earlier boundary</span>}
+      {data && <>
+        {!extension && !months && <button aria-pressed={layer==='rgb'} onClick={()=>change({layer:'rgb'})}>True color</button>}
+        {!extension && <button aria-pressed={layer==='ndvi'} onClick={()=>change({layer:'ndvi'})}>NDVI</button>}
+        {extension && <button aria-pressed={!changing&&!compare} onClick={()=>change({layer:extension.base,compare:false})}>{extension.label}</button>}
+        <button disabled={usable.length<2} aria-pressed={compare} onClick={()=>change({layer:extension?.base??layer,compare:!compare})}>Compare</button>
+        {extension && <button disabled={usable.length<2} aria-pressed={changing}
+          onClick={()=>change({layer:'changes',compare:false,left:Math.min(left,right),right:Math.max(left,right)})}>Changes</button>}
+        {extension && usable.length<2 && <span>Changes require two usable dates.</span>}
+      </>}
       <button aria-label="Fit imagery" title="Fit imagery" disabled={!data}
         onClick={()=>data && map.fitBounds(extent(data.bounds),{paddingTopLeft:[30,65],paddingBottomRight:[30,32],maxZoom:18})}><Focus/></button>
       <button aria-label="Close imagery" title="Return to study area" onClick={()=>save(null)}><X/></button>
     </div>
-    {error?<p role="alert">{error}</p>:(!data || loaded<(compare?2:1)) && <p role="status" className="image-loading">Loading local imagery…</p>}
+    {error?<p role="alert">{error}</p>:(!data || !changing && loaded<(compare?2:1)) && <p role="status" className="image-loading">Loading local imagery…</p>}
     {data && <>
-      <div className="imagery-row">
-        <button aria-pressed={layer==='rgb'} onClick={()=>change({layer:'rgb'})}>True color</button>
-        <button aria-pressed={layer==='ndvi'} onClick={()=>change({layer:'ndvi'})}>NDVI</button>
-        <button disabled={usable.length<2} aria-pressed={compare} onClick={()=>change({compare:!compare})}>Compare</button>
-      </div>
-      <div className="imagery-row dates">
-        {picker('left')}{compare && <><span>↔</span>{picker('right')}</>}
-      </div>
+      {changing ? extension ? <extension.View key={left+'-'+right} map={map} path={path.replace(/\/viewer$/,'')}
+        viewer={viewer} data={data} ticks={ticks} change={change}/> : <p role="alert">Unsupported comparison layer.</p> : <>
+      <Timeline ticks={ticks} left={left} right={right} compare={compare} change={change}/>
+
+      {extension?<extension.Legend/>:<>
       <p className="legend">{layer==='ndvi'?<>−1 <i/> 0 <i/> +1</>:'10 m · True color'} · Invalid pixels transparent</p>
       <div className="imagery-row">
-        <strong>Yearly</strong>
+        <strong>{months?'Monthly · '+Math.floor(left/100):'Yearly'}</strong>
         <button aria-pressed={chart==='ndvi'} onClick={()=>change({chart:'ndvi'})}>Mean NDVI</button>
         <button aria-pressed={chart==='coverage'} onClick={()=>change({chart:'coverage'})}>Coverage</button>
       </div>
-      <Chart data={data} metric={chart}/>
+      {months?<MonthlyChart months={months} metric={chart} left={left} right={compare?right:undefined}/>:<Chart data={data} metric={chart}/>}
+      </>}
+      </>}
       {compare && createPortal(<div className="swipe" ref={track}>
-        <span className="swipe-year">{left}</span><span className="swipe-year">{right}</span>
+        <span className="swipe-year">{label(left)}</span><span className="swipe-year">{label(right)}</span>
         <div className="swipe-line" style={{left:split+'%'}}><span>‹ ›</span></div>
         <input aria-label="Comparison divider" type="range" min="0" max="100" value={split}
-          aria-valuetext={left+' on the left, '+split+' percent. '+right+' on the right.'}
+          aria-valuetext={label(left)+' on the left, '+split+' percent. '+label(right)+' on the right.'}
           onChange={e=>{
             position.current=Number(e.target.value)
             slide(position.current)

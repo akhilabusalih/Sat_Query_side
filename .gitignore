@@ -7,6 +7,12 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+/frontend/coverage/
+/frontend/playwright-report/
+/frontend/test-results/
 
 # Secrets and local configuration
 .env
@@ -44,6 +50,13 @@ predict_result/
 tmp_dir/
 *.tif
 *.tiff
+# GDAL sidecars for local imagery
+*.tif.aux.xml
+*.tiff.aux.xml
+*.tif.ovr
+*.tiff.ovr
+*.tif.msk
+*.tiff.msk
 /storage/
 *.sqlite
 *.sqlite3

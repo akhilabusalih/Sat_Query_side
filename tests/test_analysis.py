@@ -21,6 +21,7 @@ class RoutingTests(unittest.TestCase):
             self.assertIsNone(route(prompt), prompt)
         self.assertEqual(route("Alappuzha 2021–2025 NDVI"), {"start": 2021, "end": 2025})
         self.assertEqual(route("Show N D V I here"), {"start": None, "end": None})
+        self.assertEqual(route("monthly NDVI 2021-2025")["mode"], "detailed")
         self.assertIsNone(route("NDVI 2020 vs 2024")["end"])
 
 
@@ -158,6 +159,116 @@ class AnalysisTests(unittest.IsolatedAsyncioTestCase):
         evidence = (await self.client.get(path+"/"+result["run_id"]+"/viewer")).json()
         self.assertEqual(evidence["version"], 1)
         self.assertIsNotNone(evidence["years"][0]["mean"])
+
+    async def test_buildings(self):
+        from test_buildings import fixtures, b, BOUNDS
+        from satquery.workflows import resolve
+        root = Path(self.enterContext(TemporaryDirectory()))
+        fixtures(root)
+        self.enterContext(patch.object(b, "PILOT", root/"clips"))
+        self.enterContext(patch.object(b, "RGB", root/"missing"))
+        self.enterContext(patch.object(b, "catalogue", side_effect=AssertionError))
+        self.resolve.side_effect = resolve
+        w,s,e,n=BOUNDS
+        area=dict(self.area, points=[[s,w],[s,e],[n,e],[n,w]])
+        cid, turn = uuid4(), str(uuid4())
+        base=f"/api/chats/{cid}"
+        response=await self.client.post(base+"/messages",json=dict(
+            run=turn,new=True,text="Building changes 2021–2022"))
+        self.assertEqual(json.loads(response.text)["ndvi"]["mode"],"buildings")
+        state=dict(self.state,area=area,view=[9.49,76.35,14.375])
+        url=base+"/map"
+        await self.client.patch(url,json=dict(state,revision=0))
+        self.args.update(mode="buildings",source_run=turn)
+        self.path=base+"/analyses"
+        plan=await self.propose()
+        run=(await self.decide(plan)).json()["run_id"]
+        row=(await self.records())[0]
+        self.assertEqual(row["status"],"completed",row["details"])
+        self.assertEqual(row["details"]["outcome"]["check"]["status"],"no_pair")
+        path=f"{self.path}/{run}/viewer"
+        self.assertEqual(len((await self.client.get(path)).json()["buildings"]),2)
+        self.assertEqual((await self.client.get(path+"/2021/presence")).status_code,200)
+        self.assertEqual((await self.client.get(path+"/2021/ndvi")).status_code,404)
+        pair=f"{self.path}/{run}/changes?start=2021&end=2022"
+        comparison=await self.client.get(pair+"&hotspots=true")
+        self.assertEqual(comparison.status_code,200,comparison.text[:300])
+        result=comparison.json()
+        prompt=f"[Region 1 / evidence {result['reference']}]"
+        reply=await self.client.post(base+"/messages",json=dict(run=str(uuid4()),text=prompt))
+        self.assertIn("+1.000",json.loads(reply.text)["delta"])
+        self.assertNotIn("ndvi",json.loads(reply.text))
+        self.assertEqual(result["summary"]["mean"],1)
+        self.assertAlmostEqual(sum(result["shares"]),1)
+        self.assertEqual(result["regions"][0]["area"],16*result["summary"]["cells"])
+        self.assertEqual((await self.client.get(pair+"&lat=9.49&lon=76.35")).json()["mean"],1)
+        self.assertEqual((await self.client.get(pair+"&minimum=2")).status_code,422)
+        view=dict(run=run,left=2021,right=2022,compare=True,layer="presence",chart="coverage",split=40)
+        rev=(await self.client.get(url)).json()["revision"]
+        self.assertEqual((await self.client.patch(url,json=dict(state,revision=rev,viewer=view))).status_code,200)
+        self.engine.dispose()
+        self.assertEqual((await self.client.get(url)).json()["viewer"],view)
+        self.assertEqual((await self.client.get(url)).json()["view"],state["view"])
+
+        display=dict(minimum=.3, visible=13, opacity=75, palette="blue", hotspots=True, selected=0)
+        changes=dict(view, layer="changes", compare=False, display=display)
+        rev=(await self.client.get(url)).json()["revision"]
+        invalid=dict(changes,left=2022,right=2021)
+        self.assertEqual((await self.client.patch(url,json=dict(state,revision=rev,viewer=invalid))).status_code,422)
+        self.assertEqual((await self.client.patch(url,json=dict(state,revision=rev,viewer=changes))).status_code,200)
+        self.engine.dispose()
+        self.assertEqual((await self.client.get(url)).json()["viewer"],changes)
+
+    @unittest.skipUnless(os.getenv("SATQUERY_TEST_BUILDING_PILOT")=="1","Requires local pilot clips")
+    async def test_saved_alappuzha_buildings(self):
+        from satquery import buildings as b
+        from satquery.workflows import resolve
+        self.resolve.side_effect = resolve
+        self.args.update(mode="buildings",end_year=2023)
+        with patch.object(b,"catalogue",side_effect=AssertionError), patch.object(b,"primary",return_value=[]):
+            run=(await self.decide(await self.propose())).json()["run_id"]
+        self.engine.dispose()
+        path=f"{self.path}/{run}/viewer"
+        rows=(await self.client.get(path)).json()["buildings"]
+        self.assertEqual([round(r["estimate"]) for r in rows],[7408,8963,9387])
+        for year in (2021,2022,2023):
+            self.assertEqual((await self.client.get(f"{path}/{year}/presence")).status_code,200)
+
+        pair=f"{self.path}/{run}/changes?start=2021&end=2023"
+        base=(await self.client.get(pair)).json()
+        filtered=(await self.client.get(pair+"&minimum=0.6&hotspots=true")).json()
+        self.assertEqual(base["summary"],filtered["summary"])
+        self.assertGreaterEqual(filtered["shares"][1],base["shares"][1])
+        self.assertTrue(filtered["image"])
+        self.assertGreater(base["summary"]["cells"],0)
+
+    async def test_monthly_viewer(self):
+        from satquery.workflows import MONTHLY_NDVI
+        from test_historical import _item, _fake_asset_reader
+        runner = partial(MONTHLY_NDVI.run, asset_reader=_fake_asset_reader,
+                         transport=lambda url, q: {"features": [_item(int(q["datetime"][:4]))]})
+        self.resolve.return_value = replace(MONTHLY_NDVI, run=runner)
+        self.args.update(mode="detailed")
+        run = (await self.decide(await self.propose())).json()["run_id"]
+        row = (await self.records())[0]
+        self.assertEqual(row["status"], "completed", row["details"])
+        self.assertEqual(row["details"]["available_periods"], [202102, 202202])
+        path = f"{self.path}/{run}/viewer"
+        data = (await self.client.get(path)).json()
+        self.assertEqual(len(data["months"]), 24)
+        self.assertIsNotNone(data["months"][1]["mean"])
+        self.assertEqual((await self.client.get(path + "/202102/ndvi")).status_code, 200)
+        for suffix in ("/202102/rgb", "/202103/ndvi", "/2021/ndvi"):
+            self.assertEqual((await self.client.get(path + suffix)).status_code, 404)
+        view = dict(run=run, left=202102, right=202202, compare=True, layer="ndvi", chart="coverage", split=37)
+        url = f"/api/chats/{self.chat}/map"
+        revision = (await self.client.get(url)).json()["revision"]
+        change = dict(self.state, revision=revision, viewer=view)
+        for invalid in (dict(view, left=2021), dict(view, layer="rgb")):
+            self.assertEqual((await self.client.patch(url, json=dict(change, viewer=invalid))).status_code, 422)
+        self.assertEqual((await self.client.patch(url, json=change)).status_code, 200)
+        self.engine.dispose()
+        self.assertEqual((await self.client.get(url)).json()["viewer"], view)
 
     async def test_viewer(self):
         from io import BytesIO

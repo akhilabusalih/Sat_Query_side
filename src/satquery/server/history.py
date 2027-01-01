@@ -1,6 +1,7 @@
 """PostgreSQL transactions for one local workspace. Never hold a connection during inference."""
 from functools import lru_cache
 import json
+import re
 from pathlib import Path
 
 from alembic import command
@@ -117,12 +118,17 @@ def _save_map(db, actor, chat, state: MapState):
     area = values.pop("area")
     if state.viewer:
         viewer = state.viewer
-        years = execute(db, """SELECT r.details->'available_years' FROM analysis_results r
+        if not viewer.display:
+            values["viewer"].pop("display", None)
+        years = execute(db, """SELECT CASE WHEN (r.details->'buildings' IS NOT NULL) = :building
+            THEN COALESCE(r.details->'available_periods', r.details->'available_years') END FROM analysis_results r
             JOIN analysis_decisions d ON d.run_id=r.run_id JOIN analysis_plans p ON p.id=d.plan
             JOIN study_areas a ON a.id=p.area_id
             WHERE r.run_id=:run AND a.chat=:chat AND r.status='completed'""",
-            run=viewer.run, chat=chat).scalar_one_or_none()
+            run=viewer.run, chat=chat, building=viewer.layer in ('presence','changes')).scalar_one_or_none()
         if (area != previous["area"] or not years or viewer.left not in years
+                or (viewer.left > 9999 and viewer.layer != "ndvi")
+                or (viewer.layer == "changes" and (viewer.compare or viewer.left >= viewer.right))
                 or viewer.right not in years or (viewer.compare and viewer.left == viewer.right)):
             raise HTTPException(422, "Select valid dates from a completed analysis in this chat.")
     if area != previous["area"]:
@@ -148,6 +154,29 @@ def save_map(actor, chat, state: MapUpdate):
         return _save_map(db, actor, chat, state)
 
 
+def region_answer(db, chat, body):
+    # A citation pins a particular ranked result even if the map subsequently changes.
+    refs = re.findall(r"\[Region ([123]) / evidence ([a-f0-9-]{36})\]", body)
+    if not refs:
+        return None
+    if len(refs) != 1:
+        return {"answer": "Choose one region reference at a time."}
+    index, reference = refs[0]
+    evidence = execute(db, """SELECT details FROM audit_events WHERE chat=:chat
+        AND event='comparison_viewed' AND details->>'reference'=:ref LIMIT 1""",
+        chat=chat, ref=reference).scalar_one_or_none()
+    if not evidence or len(evidence['regions']) < int(index):
+        return {"answer": "This region is unavailable in this conversation."}
+    item = evidence["regions"][int(index)-1]
+    answer = (f"**Region {index}** | {evidence['start']} to {evidence['end']} | area v{evidence['area_version']}\n\n"
+              f"Mean predicted building presence score change **{item['mean']:+.3f}** over "
+              f"{item['area']:,.0f} m^2 of qualifying grid cells. Ranked by grid area at a "
+              f"{evidence['filter']:.2f} cutoff. This cannot confirm construction or demolition.\n\n"
+              f"Google Open Buildings Temporal | run `{evidence['analysis_run']}`. "
+              "Region references support this saved summary only. Other analyses require separate review.")
+    return dict(answer=answer, reference=reference, region=index)
+
+
 def start(actor, chat, run, body, retry, new, initial_map=None):
     try:
         with engine().begin() as db:
@@ -168,8 +197,11 @@ def start(actor, chat, run, body, retry, new, initial_map=None):
                     raise HTTPException(409, "Only the latest reply can be regenerated.")
                 body = execute(db, "SELECT body FROM messages WHERE run=:run AND role='user'",
                                run=retry).scalar_one()
-            intent = orchestration.route(body)
-            model = orchestration.ROUTER if intent else MODEL
+            spatial = region_answer(db, chat, body)
+            intent = None if spatial else orchestration.route(body)
+            model = ('satquery.buildings.v1' if intent.get('mode') == 'buildings' else orchestration.ROUTER) if intent else MODEL
+            if spatial:
+                model = "satquery.region.v1"
             execute(db, """INSERT INTO runs(id,chat,model,ndvi)
                     VALUES(:run,:chat,:model,CAST(:ndvi AS jsonb))""",
                     run=run, chat=chat, model=model, ndvi=json.dumps(intent) if intent else None)
@@ -179,11 +211,14 @@ def start(actor, chat, run, body, retry, new, initial_map=None):
                     chat=chat, run=run, seq=seq, body=body)
             execute(db, "UPDATE conversations SET updated=now() WHERE id=:chat", chat=chat)
             event(db, actor, chat, run, 'accepted', retry=str(retry) if retry else None, model=model)
-            if intent:
+            if intent or spatial:
                 execute(db, "UPDATE runs SET status='complete', finished=now() WHERE id=:run", run=run)
                 execute(db, "UPDATE messages SET body=:body WHERE run=:run AND role='assistant'",
-                        run=run, body=orchestration.REPLY)
-                event(db, actor, chat, run, 'ndvi_requested', **intent)
+                        run=run, body=spatial["answer"] if spatial else orchestration.reply(intent))
+                if spatial:
+                    event(db, actor, chat, run, 'region_summary', **spatial)
+                    return body, [], spatial
+                event(db, actor, chat, run, 'buildings_requested' if intent.get('mode') == 'buildings' else 'ndvi_requested', **intent)
                 return body, [], intent
             pairs = execute(db, """SELECT u.body,a.body FROM messages u
                 JOIN messages a ON a.run=u.run AND a.role='assistant'

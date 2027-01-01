@@ -55,10 +55,21 @@ class Boundary(BaseModel):
         return self
 
 
+class DisplayOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    minimum: float = Field(ge=0, le=1, allow_inf_nan=False)
+    opacity: int = Field(ge=0, le=100)
+    visible: int = Field(ge=0, le=15)
+    palette: Literal["blue", "green"]
+    hotspots: bool
+    selected: int | None = Field(default=None, ge=0, le=2)
+
+
 class Viewer(BaseModel):
+    display: DisplayOptions | None = None
     model_config = ConfigDict(extra="forbid")
     run: UUID
-    layer: Literal["rgb", "ndvi"]
+    layer: Literal["rgb", "ndvi", "presence", "changes"]
     left: int = Field(strict=True)
     right: int = Field(strict=True)
     compare: bool = Field(strict=True)
@@ -70,7 +81,7 @@ class MapState(BaseModel):
     viewer: Viewer | None = None
     model_config = ConfigDict(extra="forbid")
     mode: Literal["Chat", "Split", "Map"]
-    view: tuple[Lat, Lon, Annotated[int, Field(strict=True, ge=2, le=19)]] | None
+    view: tuple[Lat, Lon, Annotated[float, Field(strict=True, ge=2, le=19)]] | None
     dim: bool = Field(strict=True)
     width: int = Field(strict=True, ge=28, le=58)
     area: Boundary | None

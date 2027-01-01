@@ -1,39 +1,50 @@
+import {BuildingReport} from './BuildingReport'
 import {useEffect, useState} from 'react'
 import type {Viewer} from './useGeography'
 import {api} from '../chat/api'
 
-export type Plan = {
-  id:string; area_version:number; created:string; status:string; run_id:string|null
-  snapshot:{
-    version:string; provider:string; collection:string; resolution_m:number
-    request:{
-      start_year:number; end_year:number; aoi:{bounds_wgs84:number[]}
-      seasonal_policy:{start_month_day:string; end_month_day:string}
-      data_quality_requirements:{
-        minimum_year_valid_coverage:number; minimum_common_valid_coverage:number; candidate_limit:number
-      }
-    }
-  }
-  details:null | {
-    error?:string; result?:string; record?:string
-    observations?:{year:number;date:string|null}[]
-    outcome?:{available_count:number; requested_count:number; trend_validity:string; limitations:string[]}
-  }
+import {modeOf,selection,type Mode,type Plan} from './analysisPlan'
+
+export function ModePicker({mode,onChange}:{mode:Mode;onChange:(value:Mode)=>void}){
+  return <div className="ndvi-mode">
+    <label>Analysis mode
+      <select value={mode} onChange={e=>onChange(e.target.value as Mode)}>
+        <option value="quick">Quick comparison</option>
+        <option value="detailed">Detailed analysis</option>
+        <option value="buildings">Building history · Experimental</option>
+      </select>
+    </label>
+    <p>{mode==='buildings'?'Google annual estimates · 2016–2023. Cross-check a suitable local pair if available.':mode==='quick'?'One usable image per year, January–March.':
+      'Monthly composites from all usable images, January–December. This can take much longer and use more disk space.'}</p>
+  </div>
 }
 
 export function Review({plan}:{plan:Plan}) {
   const {snapshot,details,run_id}=plan
   const {aoi,seasonal_policy:season,data_quality_requirements:q}=snapshot.request
   const outcome=details?.outcome
+  if(modeOf(plan)==='buildings') return <BuildingReport plan={plan}/>
+  const monthly=modeOf(plan)==='detailed'
   return <>
     <p>Sentinel-2 · {snapshot.collection} · {snapshot.resolution_m} m · Workflow v{snapshot.version}</p>
     <p>West, south, east, north · {aoi.bounds_wgs84.join(', ')}</p>
-    <p>{season.start_month_day} to {season.end_month_day} each year (MM-DD) · Up to {q.candidate_limit} candidates per year.
-      Required valid coverage {q.minimum_year_valid_coverage*100}% yearly and {q.minimum_common_valid_coverage*100}% in common.</p>
+    {monthly?<p>Detailed analysis · January–December each year. Screen all scenes and take the median
+      greenness at each location each month. Area means require at least 80% valid coverage and complete processing.
+      Downloads and processing may take a long time.</p>:<p>Quick comparison · {season.start_month_day} to {season.end_month_day} each year (MM-DD) · Up to {q.candidate_limit} candidates per year.
+      Required valid coverage {q.minimum_year_valid_coverage*100}% yearly and {q.minimum_common_valid_coverage*100}% in common.</p>}
     {plan.status==='pending' && <p>Approval sends bounds and dates to Earth Search ({new URL(snapshot.provider).hostname})
       and downloads imagery for local processing. Chat messages stay local.</p>}
+    {plan.progress && <div role="status">
+      <p>{plan.progress.stage} · {plan.progress.completed}/{plan.progress.total} months processed · {plan.progress.screened} scenes screened</p>
+      <progress value={plan.progress.completed} max={plan.progress.total}/>
+    </div>}
     {plan.status==='stale' && <p>The saved area changed. Review a new plan.</p>}
-    {outcome && <>
+    {monthly && outcome && <>
+      <strong>{outcome.available_count}/{outcome.requested_count} monthly maps · {outcome.means} area averages</strong>
+      <p>{outcome.usable} of {outcome.screened} scenes had usable pixels. {outcome.failed} failed.</p>
+      {!!outcome.incomplete_searches?.length && <p>Incomplete catalogue search for {outcome.incomplete_searches.join(', ')}.</p>}
+    </>}
+    {!monthly && outcome && <>
       <strong>{outcome.available_count}/{outcome.requested_count} years usable · Trend {outcome.trend_validity}</strong>
       <p>Observations · {details.observations?.map(o=>o.date || o.year+' unavailable').join(', ')}</p>
       {outcome.limitations.map((line,i)=><p key={i}>{line}</p>)}
@@ -50,6 +61,7 @@ export function AnalysisPanel({chatId,version,blocked,hidden,readOnly,show}:{
   chatId:string;version:number;blocked:string;hidden:boolean;readOnly:boolean
 }) {
   const path='/chats/'+chatId+'/analyses'
+  const [mode,setMode]=useState<Mode>('quick')
   const [open,setOpen]=useState(false)
   const [plans,setPlans]=useState<Plan[]>([])
   const [offset,page]=useState(0)
@@ -86,29 +98,28 @@ export function AnalysisPanel({chatId,version,blocked,hidden,readOnly,show}:{
 
   return <details className="analysis" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>Analysis &amp; history</summary>
-    <h3>Annual greenness (NDVI)</h3>
+    <h3>Study area analysis</h3>
     {blocked?<p>{blocked}</p>:<form onSubmit={e=>{
       e.preventDefault()
       const data=new FormData(e.currentTarget)
-      submit(path,{area_version:version,start_year:Number(data.get('start')),end_year:Number(data.get('end'))})
+      submit(path,{mode,area_version:version,start_year:Number(data.get('start')),end_year:Number(data.get('end'))})
     }}>
-      <label>From<input required type="number" name="start" min={2017} max={year-1} defaultValue={year-3}/></label>
-      <label>To<input required type="number" name="end" min={2018} max={year} defaultValue={year-1}/></label>
+      <ModePicker mode={mode} onChange={setMode}/>
+      <label>From<input required type="number" name="start" key={mode+'start'} min={mode==='buildings'?2016:2017} max={mode==='buildings'?2022:year-1} defaultValue={mode==='buildings'?2021:year-3}/></label>
+      <label>To<input required type="number" name="end" key={mode+'end'} min={mode==='buildings'?2017:2018} max={mode==='buildings'?2023:year} defaultValue={mode==='buildings'?2023:year-1}/></label>
       <button disabled={busy}>Review plan</button>
     </form>}
-    {!blocked && <p>Choose 2–5 consecutive years for area v{version}. Review uses no imagery.</p>}
+    {!blocked && <p>Choose {mode==='buildings'?'2–8':'2–5'} consecutive years for area v{version}. Review downloads no imagery.</p>}
     {error && <p role="alert">{error} <button onClick={()=>{setError('');reload(n=>n+1)}}>Refresh</button></p>}
     {plans.map(plan=>{
       const r=plan.snapshot.request
       const pending=plan.status==='pending'
-      const years=plan.details?.observations?.filter(o=>o.date).map(o=>o.year)??[]
+      const view=selection(plan,'rgb')
       return <article key={plan.id}>
         <strong>{r.start_year}–{r.end_year} · Area v{plan.area_version} · {plan.status}</strong>
         {plan.area_version!==version && <p>Earlier boundary</p>}
-        {plan.run_id && years.length>0 && <div className="boundary-actions">
-          <button className="primary" onClick={()=>show({run:plan.run_id!,layer:'rgb',
-            left:years[0],right:years[years.length-1],compare:years.length>1,split:50,
-            chart:plan.details?.outcome?.trend_validity==='withheld'?'coverage':'ndvi'})}>
+        {view && <div className="boundary-actions">
+          <button className="primary" onClick={()=>show(view)}>
             View on map</button>
         </div>}
         <Review plan={plan}/>

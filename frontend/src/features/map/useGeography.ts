@@ -4,7 +4,8 @@ import {readArea,valid,type Boundary} from './area'
 
 export type Mode='Chat'|'Split'|'Map'
 export type Camera=[number,number,number]
-export type Viewer={run:string; layer:'rgb'|'ndvi'; left:number; right:number; compare:boolean;
+export type DisplayOptions={minimum:number;opacity:number;visible:number;palette:string;hotspots:boolean;selected?:number}
+export type Viewer={display?:DisplayOptions;run:string; layer:'rgb'|'ndvi'|'presence'|'changes'; left:number; right:number; compare:boolean;
   split:number; chart:'ndvi'|'coverage'}
 export type MapState={viewer?:Viewer|null; mode:Mode; view:Camera|null; width:number; dim:boolean; area:Boundary|null}
 type Saved=MapState & {revision:number;version:number}
@@ -17,7 +18,7 @@ function defaults():Saved {
 
 function localView(id:string):Camera|null {
   const v=localStorage.getItem('satquery.view.'+id)?.split(',').map(Number)
-  return v?.length===3 && valid([v[0],v[1]]) && Number.isInteger(v[2]) && v[2]>=2 && v[2]<=19
+  return v?.length===3 && valid([v[0],v[1]]) && Number.isFinite(v[2]) && v[2]>=2 && v[2]<=19
     ? [v[0],v[1],v[2]] : null
 }
 

@@ -641,3 +641,144 @@ Keep `README.md` and technical documentation aligned with actual behavior when c
 
 - Committed the 35 files reviewed in entry 104 with the approved message and pushed [d64744a](https://github.com/akhilabusalih/Sat_Query_side/commit/d64744a0452b31b6b59c26b11076690707084512) to GitHub main. Verified that the remote branch matched the full local commit ID. This checkpoint includes chat-driven plan review, versioned boundaries, approval and execution history, and the restorable imagery viewer.
 - The published checkpoint covers source, migrations, documentation and tests. The local PostgreSQL database, imagery, generated evidence and model files remain outside Git. See entries 101–103 for prior verification.
+
+### 106 — 2027-01-01 — Phase 3.1 review and proposed 3.2 scope
+
+- Compared the paused [v1 overview](docs/architecture/01-architecture.md), application architecture, entries 90–95 and published code through 2bcb6db. No approved numbered 3.2 definition found. The NDVI path works through approval and replay. The viewer still lacks saved difference layers, durable artifact IDs and integrity checks for all evidence. Recommended handling these before expanding.
+- Inspected saved run 3219e2d4-8c9c-40c8-8c81-756f7f399866. The endpoint difference used 46,077 pixels (+0.0112), while the annual series used 44,585 common pixels (+0.0160 between endpoints). Label populations separately and preserve the 2022 gap.
+- Proposed testing extensibility with registered MCI on aligned RGB uploads through shared approval, execution and replay, plus evidence-bound follow-ups. Scope awaits owner discussion. No application changes, new analysis, tests, commit or push.
+
+### 107 — 2027-01-01 — Observation completeness and plain-language change reporting
+
+- Owner wants all available observations assessed throughout requested years and a location-specific explanation of change. Inspected historical.py and saved run 3219e2d4-8c9c-40c8-8c81-756f7f399866. January–March searches recorded 18, 1, 18, 18 and 19 candidates. Only one per year was screened, four usable. This is a snapshot series.
+- Recounted the saved 2021–2025 difference GeoTIFF. Of 46,077 comparable cells, 18.91% increased beyond +0.10 and 16.20% decreased beyond −0.10. In a rough four-quadrant split, increases were concentrated in the northeast, with poorer coverage in the southeast. These are index changes between acquisitions. No verified land-cover transitions or causes.
+- Proposed paginated full-period screening, per-pixel quality masks, matched monthly comparisons, gaps and persistence checks, plus plain-language change summaries linked to map evidence. Discussion and local file inspection only. No new downloads or application changes.
+
+### 108 — 2027-01-01 — Owner's reporting principle for every analysis
+
+- A number alone leaves the reader guessing. In the owner's example, “2.20 metres” becomes meaningful when we say it is the distance between pole A and pole B. Every result should explain what was measured, where, over which dates and against which baseline, in ordinary language.
+- Lead with what the evidence shows, including direction and magnitude when a comparison is valid. Explain gaps, uncertainty and what cannot be inferred. Keep technical metrics available for verification. A greenness index alone cannot establish tree counts, land-cover transitions or causes.
+
+### 109 — 2027-01-01 — Phases 3.1.1 and 3.1.2, detailed Sentinel-2 analysis
+
+- Kept Quick as the default annual snapshot workflow. Added [monthly_vegetation](src/satquery/monthly.py) as a separately approved workflow in [workflows.py](src/satquery/workflows.py). Full UTC year searches follow pagination, screen all discovered scenes, retain clear pixels from partially cloudy scenes and combine overlapping tiles per pass. Save monthly median NDVI, per-pixel counts, masks, source records and gaps. Withhold monthly area averages below 80% coverage, for open/future months or incomplete processing. This threshold is a reporting choice, not independent accuracy validation.
+- Connected the mode to chat, map planning, execution progress, saved results, month selectors, coverage and NDVI values, swipe and restore. Quick explains the difference between dated observations. Detailed uses monthly NDVI only. Varying coverage precludes treating these means as a matched change analysis. Persistence, localization and causal claims remain outside this work. See [README](README.md) and [architecture](docs/architecture.md).
+- Passed 105 Python tests including isolated PostgreSQL approval and viewer restore, synthetic 24-month composites, pagination and partial failures. Passed 21 frontend tests and production build. Refreshed Graphify and checked run_monthly links. Reloaded the idle API and verified an existing annual result and database connectivity.
+- Cache-only demonstration with five previously selected Alappuzha scenes yielded four maps. March 2022 lacked cached red/NIR. No live full-archive retrieval, manual browser test or new geographic accuracy evaluation. No commit or push.
+
+### 110 — 2027-01-01 — Historical imagery for visual review
+
+- Owner suggested Google Earth's timeline for spotting local changes. Proposed exporting the confirmed rectangle as KML for manual review alongside SatQuery monthly maps. [Imagery dates](https://support.google.com/earth/answer/6327779) can span mosaics. [Earth terms](https://www.google.com/help/terms_maps-earth/) restrict copying and prohibit mass downloads. Retain independently licensed imagery for automated analysis. No Alappuzha availability check or implementation.
+
+### 111 — 2027-01-01 — Alappuzha 2021–2025 imagery investigation
+
+- Queried OpenAerialMap metadata for the demo bounds 76.34,9.48,76.36,9.50 (zero records) and a wider box 76.15,9.1,76.7,9.95 (four, all 2018). Reviewed earlier Maxar event check in docs/PROJECT_STATUS.md. No verified free, licensed RGB pair or annual series.
+- [NRSC FAQ](https://bhoonidhi.nrsc.gov.in/bhoonidhi/htmls/FAQ2.html) lists Cartosat-3 PAN and MX separately, free for eligible government entities and priced otherwise. Check institutional eligibility, actual footprints, same-pass bands, permitted model inference and publication of derived masks before ordering. Planet SkySat and Airbus remain alternatives with unconfirmed dates and rights. Metadata and terms review only, no orders, imagery downloads or implementation.
+
+### 112 — 2027-01-01 — Free-only building history, Alappuzha metadata verified
+
+- Owner excludes paid imagery. Checked [Google Open Buildings Temporal v1](https://sites.research.google/gr/open-buildings/temporal/) and public manifests for 3b EPSG:32643. Projected the demo bounds (76.34,9.48,76.36,9.50) and located tile_mIITnWkpuD4.tif under v1/geotiffs/3b08c_YYYY_06_30 each year 2016–2023. Anonymous HEAD returned 200 and byte range support for all eight. Metadata only, no raster download or local accuracy assessment.
+- Proposed separate CC BY 4.0 attributed annual building estimates extension using local window reads and stable area summaries. Effective resolution about 4 m, 0.5 m grid. Check drift and cloud sensitivity. No road layer, verified individual events or 2024–2025 estimates. No implementation.
+
+### 113 — 2027-01-01 — Handoff for the 8 AM local discussion
+
+- Entries 108–112 cover the reporting principle, Quick and Detailed NDVI, historical imagery research and free-only decision. Phase 3.1.1–3.1.2 changes remain in the working tree. Still pending are a live full-period test, browser verification, matched seasonal comparisons, persistence checks and location-specific explanations linked to map evidence.
+- Discuss Google Open Buildings 2.5D Temporal v1 as a possible Phase 3.2 extension. Start with the same Alappuzha rectangle in 2021, 2022 and 2023. After approval, test partial GeoTIFF reads, bandwidth, memory, valid area, cloud effects and alignment across years. Google already computed the annual predictions from Sentinel-2 stacks centered around June 30. No local model inference is needed to read them. Attribute Google and identify modifications under the proposed CC BY 4.0 option.
+- Explore annual presence maps, aggregated fractional count estimates and heights masked by building presence for possible future 3D views. Confidence scores are uncalibrated. Validate against independent evidence before interpreting changes. Earlier example counts were illustrative only. Keep MCI separate for suitable aligned RGB pairs. Leave roads and 2024–2025 explicitly unsupported by Google Temporal v1.
+- Longer-term ideas include a timeline with playback and comparison, plus mapping where increasing building estimates coincide with falling greenness over shared years such as 2018–2023. Explain the relationship without claiming causation. These are proposals, not approved downloads or implementation.
+- Stopped the verified local SatQuery Uvicorn backend at the owner's request. Confirmed port 8000 closed and no matching Python server remained. No restart scheduled.
+
+### 114 — 2027-01-01 — Alappuzha Streamlit building pilot before Phase 3.2
+
+- Owner authorized the 2021–2023 real-data pilot. Isolated scripts and evidence in ignored outputs/building-pilot/ (fetch.py, analyse.py, preview.py, results.json). Read public Google Open Buildings Temporal v1 count and presence blocks via HTTP 206, clipped to entry 112 bounds. Successful raster bodies totalled 63,305,783 bytes against 1,824,386,180 full bytes. Local clipped rasters total 55,541,626 bytes. Partial reads include block edges. No height band.
+- Matching grids, 19,427,080 valid 0.5 m cells per year. Raw fractional count sums rounded to 7,408 / 8,963 / 9,387. All quadrants increased. Trimming about 20 m retained +26.5% vs +26.7% overall. Presence score ≥0.5 mapped 54.88 / 57.32 / 55.27 ha. Endpoint direction depends on threshold. Correlation on 2 m previews suggests about 2 m horizontal displacement. No independent reference counts or verified construction totals. Recommend exploratory use pending independent local validation.
+- Streamlit AppTest passed default metrics and 0.7 cutoff interaction. Local preview started at http://127.0.0.1:8512 and health returned ok. No main app changes or Phase 3.2 integration.
+
+### 115 — 2027-01-01 — Proposed fallback for missing imagery
+
+- Owner suggested Google Open Buildings Temporal as backup evidence. Offer a separately labelled annual building estimate series for supported years with approval. Preserve missing original imagery, NDVI and road results. Use the same source across comparison years. No automatic substitution or higher accuracy claim.
+- Rechecked outputs/building-pilot/results.json. From 2021 to 2023 presence area rose at 0.5 but fell at 0.7. Independent local validation remains necessary. Discussion only.
+
+### 116 — 2027-01-01 — Phase 3.2 building evidence integration
+
+- Added [building_history](src/satquery/buildings.py) to the approved registry, chat, plan review, persistent reports and annual presence swipe viewer. Uses Google Open Buildings Temporal v1 for 2016–2023, one enclosing tile per year. Missing estimates stay blank. No paid provider. Optional trusted local data/buildings/YYYY.tif pair must be dated, aligned, 256 × 256 RGB at 0.5 m inside the rectangle. See README and docs/architecture.md.
+- With a pair, compare CPU Change-Agent class 2 with Google score shifts across 0.3/0.7 cutoffs on common 4 m chip cells. Experimental signals only. No individual construction confirmation or road fallback. Source failures preserve independent evidence.
+- Started local PostgreSQL after initial connection refusal. Fixed a saved overlay path error. All 112 backend tests passed with isolated schemas and real cached pilot data, 22 frontend tests passed, production build passed. Replayed estimates 7408/8963/9387 and three PNGs after reconnect. Real CPU MCI on identical synthetic RGB reported zero while deliberately changed synthetic presence flagged 1024 cells. No genuine Alappuzha RGB pair for accuracy evaluation.
+- Verified live public manifest lookup only, no new remote raster download or manual browser run. Refreshed Graphify. Started local API and Vite, checked proxied database status and component delivery. Changes remain uncommitted.
+
+### 117 — Kochi date selection usability
+
+- Owner confirmed a 19.68 km² area but could not tell how to proceed. NdviCard.tsx disables review for 2025 in building mode. Proposed showing the date conflict before drawing, offering explicit “Use 2020–2023 and review” and directing attention to the same action after confirmation. Preserve the requested dates until accepted. Discussion only.
+
+### 118 — 2027-01-01 — Guided analysis and Chrome Kochi test
+
+- Added Area → Dates → Review → Run → Results, explicit supported date overlap suggestions, collapsed settings and source details, active map guidance and waiting timer. Preserved approval. Removed distracting sample, duplicate planning and polygon actions during chat guidance. Updated README.
+- In desktop Chrome sent the original Kochi 2020–2025 question in a new chat, drew 1.224 km² near Mattancherry, confirmed and accepted 2020–2023. Review initially needed manual scrolling. Adjusted scrolling and duplicate heading during the run, moved map action above results and verified the latter in Chrome. Revised approval scroll was not retested in a second fresh run.
+- Run a0d8ab82-a130-484f-a559-70ad5ce54cd3 returned Google estimates 5799, 5800, 7549, 7311 with full valid coverage. No high-resolution pair or independent verification. Verified comparison visually, dragged to 69% and reloaded Chrome with years and divider restored. 23 frontend tests and production build passed. Refreshed project index. No commit or push.
+
+### 119 — 2027-01-01 — Map timeline and zoom
+
+- Reviewed motion and layout guidance and 21st range controls. Chose a custom discrete timeline so missing observations remain visible. Replaced dropdowns with side selection, date ticks, previous/next and building estimates. Preserved the spatial divider. Updated README.
+- Added pointer-centered fractional wheel zoom and animated zoom buttons, reduced-motion support, deferred tile updates and map-coordinate swipe clipping without layout reads. Camera validation now accepts fractional zoom. The motion adapter uses Leaflet 1.9 internals with a native fallback. Recheck before upgrading.
+- Restarted the idle API. Chrome Kochi check changed right from 2021 to 2023, dragged divider to 49%, zoomed from 300 m to 200 m scale and confirmed restoration after reload. No FPS benchmark or monthly browser test. All 112 Python and 24 frontend tests passed and production build passed.
+
+### 120 — 2027-01-01 — Remaining phase review
+
+- Compared entries 106–119 with docs/architecture.md, workflows.py and server/orchestration.py. Three registered workflows share review and replay, but explicit NDVI takes precedence over buildings in a mixed request. Proposed finishing verification and evidence handling before adding contextual routing and multi-workflow plans. No new phase numbers approved, application changes or tests.
+
+### 121 — 2027-01-01 — Phase 3.2 discussion
+
+- Owner confirmed 3.1.1 and 3.1.2 verification complete, superseding the pending status in the previous roadmap. No new verification run here.
+- Inspected buildings.py and BuildingReport.tsx. Proposed a signed presence-score change map using saved rasters and common valid masks, followed by aligned RGB uploads and separate building and road predictions. Entry 115 motivates avoiding a single threshold for overall growth. Scope remains under discussion. No application edits.
+
+### 122 — 2027-01-01 — Proposed 3.2.2 map interaction
+
+- Reviewed Timeline.tsx, Imagery.tsx and buildings.py. Proposed a Changes view with From/To years, a single signed overlay, distinct missing-data hatching and selectable cell scores. Compare saved 4 m averages on matching grids. Existing masks validate the average but do not establish full source coverage per cell. Keep annual estimates separate. Discussion only, no runtime tests.
+
+### 123 — 2027-01-01 — Review of supplied 3.2.2 critique
+
+- Checked buildings.py, server/imagery.py and periodSelection.ts. Existing viewer reprojects overlays to Web Mercator. Left/right years can be reversed. Proposed chronological Changes dates and comparison only over matching valid source support, since equal coverage fractions may cover different portions of a cell.
+- Recommend continuous score differences, fixed common-cell summaries and separate display filters. Defer calibrated transitions and hotspots. Discussion only, no tests or implementation.
+
+### 124 — 2027-01-01 — Changes mode design mockups
+
+- Generated docs/mockups/changes-controls.png, changes-summary.png and changes-hotspots.png using chat-6-map.png as reference. Revised the hotspot caption to avoid inferring removal. Synthetic geography and values, static designs only. No application changes.
+
+### 125 — 2027-01-01 — Review of Changes workspace feedback
+
+- Supplied critique recommends summary first, collapsed settings and optional hotspots later. App.tsx already has a draggable split and StudyMap.tsx adds a metric scale. Proposed keeping saved summaries distinct from live display filters and disclosing hotspot ranking. Discussion only, no UI changes or runtime tests.
+
+### 126 — 2027-01-01 — Refined Changes mockups
+
+- Saved four static designs under docs/mockups/changes-v2-*.png for summary, settings, ranked hotspots and full-screen cell inspection. Sample maps and values only. No implementation or runtime testing.
+
+### 127 — 2027-01-01 — Phase 3.2.2 shared Changes workspace
+
+- Owner approved the revised designs and incremental implementation. Added the workspace evidence slot, registered change view, responsive dock, collapsed controls, chronological timeline, cell inspection, plain basemap option, hotspot navigation and saved display settings. Reused local search, sidebar, splitter and approval flow. See frontend/src/features/map/changeViews.tsx, README and docs/architecture.md.
+- Added raster_change.py, server/change_view.py, new support masks and hashes in buildings.py, scoped comparison API and audit-backed region references. Default 0.30 display cutoff and four-cell grouping are exploratory. Grid area and presence scores cannot establish construction or demolition. Legacy partial inputs are withheld. Region references return a saved summary only.
+- Started existing database. Sandbox loopback timed out. Isolated PostgreSQL suite outside sandbox passed all 114 Python tests including cached Alappuzha endpoint comparison, threshold invariance and synthetic provenance checks. Fixed Windows encoding issues. Production build and 25 frontend tests passed. Graphify rebuilt with two workers.
+- Headless Chrome production preview used synthetic responses and blocked map tiles after fixing fixture injection. Checked layout widths 1440, 1024, 390 and 320 and exercised settings, hotspot selection, Map and cell inspection. No live end-to-end run, geographic accuracy evaluation, performance benchmark or assistive-technology audit. No dependencies installed, commits or pushes.
+
+### 128 — 2027-01-01 — Live Kochi verification of 3.2.2
+
+- Checked for unfinished work, restarted only FastAPI and Vite, and confirmed PostgreSQL through the proxy. Tested saved Google run a0d8ab82-a130-484f-a559-70ad5ce54cd3 in isolated headless Chrome with real API and tiles. Verified summary, settings, ranked regions, reload, map inspection, swipe, timeline and 390 px layout. Restored Split with 2020–2023 Changes at 0.30 and hotspots off.
+- Fixed Leaflet listeners left after overlay changes, tiny differences rounded to negative zero, hotspot label alignment, chat scrolling, dim basemap contrast, report header and inspection marker visibility in changeViews.tsx and style.css. Repeated browser sequence without exceptions. All 25 frontend tests and production build passed.
+- Independently checked saved GeoTIFFs with NumPy and flood fill. 75,045 / 76,151 comparable cells, mean difference −0.00013577, grid increases 3.67%, decreases 2.92% and top three group areas 1,104 / 560 / 496 m². Filter 0.60 reduced positive share to 0.41% without changing the mean. No new acquisition or independent ground truth. Chrome screenshots under .cache/kochi-*.png.
+
+### 129 — 2027-01-01 — Processing feedback and composer spacing
+
+- Reviewed motion skills and 21st spinner patterns. NdviCard now uses a 16 px CSS ring with reduced-motion support, processing text and elapsed time from approval. App.tsx hides the redundant available status under the composer while retaining service warnings. Reduced active chat bottom padding with safe-area support.
+- All 26 frontend tests and production build passed. Isolated Chrome with simulated API states verified elapsed time, animation stopping, reduced motion, absent healthy status row and 10 px desktop inset. No live analysis or dependency installation. Graphify refreshed.
+
+### 130 — Chat-driven location lookup
+
+- Confirmed by inspection of App.tsx, area.ts and StudyMap.tsx that routed requests with exactly one listed place recenter the map. Kochi is listed, Chennai is absent. A new chat can therefore show default Kochi for Chennai. General geocoding and explicit unresolved-place handling remain proposed for Phase 3.3. No application changes or live test.
+
+### 131 — Roadmap checkpoint after 3.2.2
+
+- Reviewed entries 127–130, workflows.py and area.ts. Core 3.2.2 passed the recorded Kochi functional checks. Cross-extension follow-ups and independent accuracy evaluation remain open. Recommended moving the shared place lookup portion of proposed 3.3 ahead of 3.2.3 acquisition, then completing MCI integration and validation. No scheduling decision, application edits or new tests.
+
+### 132 — Phase 3.2.2 publication checkpoint
+
+- Owner requested staging and publishing the current work on main. Extended .gitignore for local raster sidecars, coverage and browser test reports. Kept the seven Changes design mockups with the documentation.
+- Pre-push verification passed all 114 Python tests with isolated PostgreSQL schemas and cached pilot imagery, 26 frontend tests and the production build. Confirmed private local data, model weights and generated outputs stay ignored. General place resolution remains pending.

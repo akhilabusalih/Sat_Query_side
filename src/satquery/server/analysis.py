@@ -3,6 +3,7 @@ import json
 import logging
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -15,6 +16,8 @@ from ..historical import (
     ANNUAL_CAPABILITY, DEFAULT_RESOLUTION_METRES, EARTH_SEARCH_URL, HISTORICAL_COLLECTION,
     HistoricalValidationError, build_request, confirm_aoi,
 )
+from .. import buildings
+from ..monthly import CAPABILITY, build_monthly_request
 from ..workflows import resolve
 
 router = APIRouter(prefix="/api/chats/{chat}/analyses")
@@ -24,6 +27,7 @@ CACHE = ROOT / "data" / "cache" / "geolens-historical"
 
 class Proposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    mode: Literal['quick', 'detailed', 'buildings'] = 'quick'
     source_run: UUID | None = None
     area_version: int = Field(strict=True, gt=0)
     start_year: int = Field(strict=True)
@@ -35,19 +39,27 @@ class Decision(BaseModel):
     approve: bool = Field(strict=True)
 
 
-def _snapshot(boundary, start, end):
+def _snapshot(boundary, start, end, mode='quick'):
     area = Boundary.model_validate(boundary)
     if area.shape != "Rectangle":
-        raise HTTPException(422, "NDVI currently requires a confirmed rectangle. Polygons stay unchanged.")
+        raise HTTPException(422, "Analysis currently requires a confirmed rectangle. Polygons stay unchanged.")
     lat, lon = zip(*area.points)
     bounds = (min(lon), min(lat), max(lon), max(lat))
     try:
-        request = build_request(confirm_aoi(bounds), start, end)
+        build = build_monthly_request if mode == 'detailed' else build_request
+        if mode == 'buildings':
+            build = buildings.build
+        request = build(confirm_aoi(bounds), start, end)
     except HistoricalValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     if request.aoi.bounds != bounds:
         raise HTTPException(422, "Redraw this rectangle with at most eight decimal places.")
-    workflow = resolve(ANNUAL_CAPABILITY)
+    if mode == 'buildings':
+        workflow = resolve(buildings.NAME)
+        return request, dict(schema=1, capability=workflow.name, version=workflow.version,
+                             provider=buildings.BUCKET, collection=buildings.COLLECTION,
+                             resolution_m=4, request=request.record())
+    workflow = resolve(CAPABILITY if mode == 'detailed' else ANNUAL_CAPABILITY)
     return request, {
         "schema": 1, "capability": workflow.name, "version": workflow.version,
         "provider": EARTH_SEARCH_URL, "collection": HISTORICAL_COLLECTION,
@@ -89,7 +101,7 @@ def propose(chat: UUID, data: Proposal, actor=Depends(h.local_actor)):
                     OR (d.run_id IS NOT NULL AND r.run_id IS NULL))""",
                     source=data.source_run, area=area["areaId"]).first():
                 raise HTTPException(409, "Review the existing plan first.")
-        _, snapshot = _snapshot(area["area"], data.start_year, data.end_year)
+        _, snapshot = _snapshot(area["area"], data.start_year, data.end_year, data.mode)
         plan = h.execute(db, """INSERT INTO analysis_plans(area_id,actor,snapshot,source_run)
             VALUES (:area,:actor,CAST(:snapshot AS jsonb),:source) RETURNING id""",
             area=area["areaId"], actor=actor, source=data.source_run, snapshot=json.dumps(snapshot, allow_nan=False)).scalar_one()
@@ -125,6 +137,12 @@ def records(chat: UUID, source_run: UUID | None = None, offset: int = Query(0, g
                     item["status"] = "running" if item["run_id"] else "declined"
                 else:
                     item["status"] = "pending" if item["area_id"] == current["areaId"] else "stale"
+            if item["status"] == "running" and item["snapshot"]["capability"] == CAPABILITY:
+                path = OUTPUT / str(item["run_id"]) / "monthly" / "progress.json"
+                try:
+                    item["progress"] = json.loads(path.read_text(encoding="utf8"))
+                except (OSError, ValueError):
+                    pass  # The worker may not have published its first update yet.
             items.append(item)
         return items
 
@@ -145,7 +163,9 @@ def decide(chat: UUID, plan: UUID, data: Decision, tasks: BackgroundTasks,
                 raise HTTPException(409, "The study area changed. Create a new plan.")
             saved = row["snapshot"]
             args = saved["request"]
-            request, check = _snapshot(row["boundary"], args["start_year"], args["end_year"])
+            request, check = _snapshot(row["boundary"], args["start_year"], args["end_year"],
+                                       "buildings" if saved["capability"] == buildings.NAME else
+                                       "detailed" if saved["capability"] == CAPABILITY else "quick")
             if saved != check:
                 raise HTTPException(409, "Workflow or settings changed. Review a new plan.")
             # Serialize admission across chats. Release the transaction before any I/O.
@@ -194,10 +214,14 @@ def _execute(actor, chat, plan, run, request, snapshot, area_id, version):
             "available_years": result["available_years"], "missing_years": result["missing_years"],
             "observations": [{"year": item["year"], "date": item.get("acquisition_date"),
                               "item_id": item.get("item_id"), "coverage": item.get("valid_coverage")}
-                             for item in result["annual_observations"]],
+                             for item in result.get("annual_observations", [])],
             "record": str(Path(result["outputs"]["execution_record"])
                           .relative_to(OUTPUT / str(run))),
         }
+        if workflow.name == buildings.NAME:
+            details["buildings"] = result["buildings"]
+        if workflow.name == CAPABILITY:
+            details.update(available_periods=result["available_periods"], months=result["months"])
         json.dumps(details, allow_nan=False)
         status = "completed"
     except Exception as exc:

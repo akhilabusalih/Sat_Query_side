@@ -1,5 +1,5 @@
 export type Summary = {id:string; title:string; archived:boolean}
-export type Intent={start:number|null;end:number|null}
+export type Intent={mode?:'quick'|'detailed'|'buildings';start:number|null;end:number|null}
 export type Message = {ndvi?:Intent; role:'user'|'assistant'; text:string; run:string; status:string; files?:File[]}
 export type Conversation = Summary & {messages:Message[]}
 export type Activity = {event:string; created:string; details:Record<string,string|number>}

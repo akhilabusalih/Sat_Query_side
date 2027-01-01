@@ -9,6 +9,9 @@ from satquery.historical import (
     confirm_aoi, run_historical,
 )
 
+from .buildings import BuildingWorkflow, NAME
+from .monthly import CAPABILITY, MonthlyRequest, build_monthly_request, run_monthly
+
 HistoricalRunner = Callable[[HistoricalRequest, Path, Path], dict[str, Any]]
 
 
@@ -32,11 +35,25 @@ class AnnualWorkflow:
         return self.run(snapshot, output_root, cache_root)
 
 
+@dataclass(frozen=True)
+class MonthlyWorkflow:
+    name: str = CAPABILITY
+    version: str = "1.0"
+    run: Callable = run_monthly
+
+    def execute(self, request: MonthlyRequest, approved_arguments, output_root, cache_root):
+        snapshot = build_monthly_request(confirm_aoi(request.aoi.bounds), request.start_year, request.end_year)
+        if snapshot.record() != approved_arguments:
+            raise HistoricalValidationError("Monthly plan changed. Review the plan again.")
+        return self.run(snapshot, output_root, cache_root)
+
+
+MONTHLY_NDVI = MonthlyWorkflow()
 ANNUAL_NDVI = AnnualWorkflow(ANNUAL_CAPABILITY, ANNUAL_VERSION, run_historical)
-REGISTRY = MappingProxyType({ANNUAL_NDVI.name: ANNUAL_NDVI})
+REGISTRY = MappingProxyType({ANNUAL_NDVI.name: ANNUAL_NDVI, CAPABILITY: MONTHLY_NDVI, NAME: BuildingWorkflow()})
 
 
-def resolve(name: str) -> AnnualWorkflow:
+def resolve(name: str) -> AnnualWorkflow | MonthlyWorkflow | BuildingWorkflow:
     if name not in REGISTRY:
         raise ValueError("Unknown analysis capability")
     return REGISTRY[name]

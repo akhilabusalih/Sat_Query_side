@@ -1,3 +1,4 @@
+import {smoothZoom} from './smoothZoom'
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import L from 'leaflet'
 import type {MapState,Camera} from './useGeography'
@@ -68,21 +69,24 @@ export default function StudyMap({area,save,chatId,insert,hidden,canInsert,legac
 
   useEffect(()=>{
     const el=host.current!
-    const m=map.current=L.map(el,{zoomControl:false,minZoom:2,maxZoom:19,
+    const m=map.current=L.map(el,{zoomControl:false,scrollWheelZoom:false,zoomSnap:0,zoomDelta:.5,zoomAnimation:false,minZoom:2,maxZoom:19,
       maxBounds:[[-85,-180],[85,180]],doubleClickZoom:false})
     if(view) m.setView([view[0],view[1]],view[2])
     else if(points.length) m.fitBounds(bounds(points),{maxZoom:17})
     else m.setView(places.Kochi,12)
     L.control.zoom({position:'topright'}).addTo(m)
     L.control.scale({imperial:false}).addTo(m)
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-      maxZoom:19,noWrap:true,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    const streets=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      maxZoom:19,updateWhenZooming:false,noWrap:true,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).on('tileerror',()=>failed(true)).on('tileload',()=>failed(false)).addTo(m)
+    L.control.layers({'OpenStreetMap':streets,'Plain background':L.layerGroup()}, {},
+      {position:'topright',collapsed:true}).addTo(m)
     function remember(persist=true){
       const pos=point(m.getCenter())
       move(pos.map(x=>x.toFixed(5)).join(', '))
       if(persist) updater.current({view:[...pos,m.getZoom()]})
     }
+    const detachZoom=smoothZoom(m)
     ready(m)
     remember(false)
     m.on('moveend',()=>{if(el.clientWidth) remember()})
@@ -91,7 +95,7 @@ export default function StudyMap({area,save,chatId,insert,hidden,canInsert,legac
       m.invalidateSize({debounceMoveend:true})
     })
     observer.observe(el)
-    return ()=>{observer.disconnect();m.remove();map.current=null}
+    return ()=>{detachZoom();observer.disconnect();m.remove();map.current=null}
   },[chatId])
 
   useEffect(()=>{
@@ -163,6 +167,7 @@ export default function StudyMap({area,save,chatId,insert,hidden,canInsert,legac
       }}><Layers/></Button>
       {!viewer && <Button title="Fit boundary" aria-label="Fit boundary" disabled={!points.length} onClick={()=>fit(points)}><Focus/></Button>}
     </div>
+    {viewer && notice && <button className="search-status" onClick={()=>tell('')} role="status">{notice} Close</button>}
     <div className="map-frame">
       <div ref={host} className="map-view" data-drawing={!!drawing && !viewer} aria-label="Study area map"/>
     </div>
@@ -183,8 +188,8 @@ export default function StudyMap({area,save,chatId,insert,hidden,canInsert,legac
         </div>}
       </div>}
       <div className="boundary-tools">
-        <Button title="Two opposite corners" aria-pressed={drawing==='Rectangle'} onClick={()=>begin('Rectangle')}><BoxSelect/>Rectangle</Button>
-        <Button aria-pressed={drawing==='Polygon'} onClick={()=>begin('Polygon')}><VectorSquare/>Polygon</Button>
+        <Button className={chatAnalysis&&!drawing&&!points.length?'draw-guide':''} title="Two opposite corners"  aria-pressed={drawing==='Rectangle'} onClick={()=>begin('Rectangle')}><BoxSelect/>{chatAnalysis?'Draw rectangle':'Rectangle'}</Button>
+        {!chatAnalysis && <Button aria-pressed={drawing==='Polygon'} onClick={()=>begin('Polygon')}><VectorSquare/>Polygon</Button>}
         <Button aria-label="Import GeoJSON" title="Import GeoJSON" onClick={()=>file.current?.click()}><FileUp/></Button>
         <input hidden ref={file} type="file" accept=".geojson,.json" onChange={async e=>{
           const f=e.target.files?.[0];e.target.value=''
@@ -213,28 +218,31 @@ export default function StudyMap({area,save,chatId,insert,hidden,canInsert,legac
         {points.length>0 && !drawing && <p>{draft.confirmed?(failedSave?'Unsaved changes.':!chatId?'Saved in this browser until first Send.':saving?'':'Saved in chat · v'+version):'Drag a corner to adjust. Confirm to replace any saved boundary.'}</p>}
       </div>
       <div className="boundary-actions">
-        {!editing && <button onClick={()=>{
+        {!editing && !chatAnalysis && <button onClick={()=>{
           const sample:Boundary={...emptyArea,points:rectangle([9.48,76.34],[9.50,76.36]),source:'Sample'}
           change(sample);fit(sample.points)
         }}>Try Alappuzha sample</button>}
         {draft.confirmed?<><button onClick={()=>change({...draft,confirmed:false})}>Edit</button>
-          {chatAnalysis?<span role="status">Continue in the NDVI chat.</span>:
+          {chatAnalysis?<span role="status"><button onClick={()=>{
+            update({mode:'Split'})
+            requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-guide="current"]')?.scrollIntoView({block:'center'}))
+          }}>Go to next step in chat</button></span>:
             <button className="primary" disabled={!canInsert} onClick={insert}>Add to draft</button>}</>:
-        drawing?<button className="primary" onClick={()=>draw(null)} disabled={!!result.error}>Finish shape</button>:
+        drawing==='Rectangle'?null:drawing?<button className="primary"  onClick={()=>draw(null)} disabled={!!result.error}>Finish shape</button>:
         points.length>0?<button className="primary" disabled={readOnly || failedSave || !!result.error} onClick={()=>{
           const a={...draft,confirmed:true};save(a);set(a);push([]);tell('');fit(points)
         }}><Check/>Confirm area</button>:area.confirmed?<button disabled={readOnly || failedSave} onClick={()=>{save(emptyArea);push([])}}>Remove saved area</button>:null}
         {!draft.confirmed && (past.length>0 || drawing) && <button onClick={()=>{draw(null);set(area);push([]);tell('');fit(area.points)}}>Cancel</button>}
       </div>
-      {chatId?<AnalysisPanel key={chatId} chatId={chatId} version={version} hidden={hidden || !!viewer}
+      {chatAnalysis?null:chatId?<AnalysisPanel key={chatId} chatId={chatId} version={version} hidden={hidden || !!viewer}
         show={next=>{
           fitResult.current=true
           host.current!.closest('.study')!.scrollTop=0
           update({viewer:next})
         }} readOnly={readOnly}
-        blocked={chatAnalysis?'Review the current NDVI request in chat.':readOnly?'Restore this chat to run analyses.':saving || failedSave?'Save the map before planning.':
+        blocked={chatAnalysis?'Review the current analysis request in chat.':readOnly?'Restore this chat to run analyses.':saving || failedSave?'Save the map before planning.':
           !draft.confirmed || !area.confirmed || drawing || legacy?'Confirm a rectangle to plan an analysis.':
-          area.shape!=='Rectangle'?'NDVI requires a rectangle. Your polygon remains saved.':''}/>:
+          area.shape!=='Rectangle'?'Analysis requires a rectangle. Your polygon remains saved.':''}/>:
         draft.confirmed && <p>Send a message to save this area and unlock analysis.</p>}
     </div>
   </div>

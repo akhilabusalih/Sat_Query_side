@@ -529,7 +529,7 @@ Use **Unload model from memory** to release cached weights between experiments.
 ## Local chat
 
 This single-user React app saves chats in PostgreSQL and streams replies from
-Ollama. You can run the annual NDVI workflow directly from the map.
+Ollama. You can run annual or monthly NDVI directly from the map.
 Qwen cannot approve runs or read attachments in this chat.
 
 **First run on Windows.** Use the Python environment from the quick start,
@@ -636,7 +636,72 @@ Use the layers button to change map brightness independently of the app theme.
    Restore the chat to save changes. If another tab changed the same map,
    **Reload saved map** discards unsaved changes and loads the database copy.
 
-### Run an annual NDVI comparison
+### Compare building estimates (Phase 3.2, experimental)
+
+Ask **Alappuzha building changes 2021–2023** or select **Building history**
+under **Analysis & history**. Confirm a rectangle and review the years and
+source choice before approval. Choose two different years within 2016–2023.
+The chat guide shows Area, Dates, Review, Run and Results. For a request
+like Kochi 2020–2025, choose **Draw rectangle**, click two opposite corners
+and confirm. **Use 2020–2023 and review** explicitly accepts the shorter
+range. **Change dates or analysis** lets you edit it. Only **Approve & run**
+starts the analysis. The app checks the local endpoint files described below. Without a suitable
+pair, approval runs the Google fallback. With a pair it runs Change-Agent
+on CPU and compares the two signals on the shared chip.
+
+Google Research [Open Buildings Temporal v1](https://sites.research.google/gr/open-buildings/temporal/)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified Copernicus
+Sentinel-2 data) supplies annual estimates. The app clips, summarizes and
+colors the data. It reuses the local Alappuzha pilot clips when available.
+Otherwise Google Cloud Storage receives public catalogue and regional raster
+requests after approval. No paid provider is used. A rectangle must fit in
+one supported Google tile per year. Missing years stay blank. Reopen the
+chat to view saved maps without another download.
+
+**Explore changes.** With both requested endpoints available, open the result
+in Split for the comparison summary. Map expands the same viewer. Select
+Presence for one observation or Compare for a swipe. In Changes select From
+or To and choose a year. Inspect a cell by clicking or focus the map, pan
+with the arrow keys and press Enter. The map search accepts listed cities
+and latitude, longitude. The layers menu switches between OpenStreetMap
+and a plain background. Use the sidebar toggle or resize Split by dragging
+the separator or pressing its left and right arrow keys. Narrow panes stack.
+
+The signed score is later minus earlier predicted presence. Blue shows
+increase, orange decrease and hatching marks unsupported comparisons.
+Display settings control opacity, palette, visibility and the absolute
+cutoff (initially 0.30, uncalibrated). The distribution describes shares
+of the study grid including hidden categories. Means use common supported
+cells regardless of the filter. Hotspots ranks up to three same-direction
+groups by grid area at the current cutoff. Select a numbered region and
+use Reference region in draft to request its saved summary. Sending a
+reference only retrieves that summary. Cross-extension tasks are pending.
+
+See [comparison rules and limitations](docs/architecture.md#presence-comparisons).
+
+**Optional primary pair.** Place trusted, licensed, already registered
+GeoTIFFs in `data/buildings/YYYY.tif` for the first and last year, for
+example `2021.tif` and `2023.tif`. Use the same north-up projected metre
+grid, 256 × 256 pixels, 0.5 m spacing, three valid uint8 bands in RGB order
+and an `ACQUISITION_DATE` tag in YYYY-MM-DD format. Both files must cover
+the same 128 m square entirely within the study rectangle. This local folder
+supports one chip per year. Confirm actual registration and licensing before
+placing files there. Ordinary chat attachments and unlocated PNGs do not
+qualify. A changed pair requires a fresh plan.
+
+Annual totals are model estimates for the rectangle. The cross-check is
+limited to the chip. Neither confirms construction, demolition or road
+changes. See [comparison rules](docs/architecture.md#building-history).
+
+### Use the map timeline
+
+Select **Left** or **Right** and click a date, or step through available
+dates with the arrows. Choosing the opposite side’s date swaps the two.
+Turn **Compare** off to inspect a single observation. Gaps remain visible
+and unavailable. The map saves fractional zoom, the selected dates and
+the divider position with the chat.
+
+### Run an annual or monthly NDVI comparison
 
 **Start from chat.** Send a message such as “Alappuzha 2021–2025 NDVI”.
 SatQuery opens Split view and centers a single recognized city from its local
@@ -649,10 +714,10 @@ missing or you are using an already saved area, enter the years and choose
 **Approve & run**. You can decline instead. **Add to draft** is hidden
 during the active NDVI request.
 
-The result card shows observed dates, yearly valid coverage and mean NDVI
+The result card shows observed dates, annual or monthly valid coverage and mean NDVI
 where supported. Open the evidence details for limitations and the local
 record path. Reopening the chat restores the linked plan or result. The
-chat can also offer a matching recent result for the same area version and
+chat can also offer a matching recent result for the same area version, mode and
 years in this conversation. To try a request sent before this feature was
 added, send it again. Existing replies are preserved.
 
@@ -665,7 +730,11 @@ cannot authorize downloads. Opening the map still requests online tiles.
 1. In a saved chat, open **Split** or **Map** and confirm a rectangle up to
    25 km². For a new chat, send the first message to save it. Polygons can
    be saved but cannot be used for NDVI. No administrative boundary is inferred.
-2. Expand **Analysis & history** below the map. Choose 2–5 consecutive
+2. Expand **Analysis & history** below the map. Select **Quick comparison**
+   (default, one January–March snapshot per usable year) or **Detailed analysis**
+   (all calendar months). In chat, try “Alappuzha 2021–2025 monthly NDVI”
+   to preselect Detailed. Confirm the rectangle and check the mode before approval.
+   Use **Decline & edit** to change an unapproved plan. Choose 2–5 consecutive
    years starting in 2017 or later. **Review plan** saves the exact area
    version, dates, workflow and quality settings without querying imagery.
 3. Check the coordinates, seasonal window and provider. **Decline** closes
@@ -675,15 +744,31 @@ cannot authorize downloads. Opening the map still requests online tiles.
    coverage limitations and local record path. A completed run may have
    missing years or no usable data. NDVI measures greenness, not hectares lost.
    Files are under `outputs/geolens/analyses/<run UUID>/`.
-5. Choose **View on map** on a result with usable imagery. Switch between
-   **True color** and **NDVI**. Select acquisition dates and drag the divider
+5. Choose **View on map** on a result with usable imagery. For Quick, switch between
+   **True color** and **NDVI**. Choose **Left** or **Right**, click a timeline date and drag the divider
    or focus it and use the arrow keys. Turn **Compare** off for a single date.
    Invalid pixels show the basemap underneath. Use **Fit imagery** to recenter.
-6. **Mean NDVI** compares the same valid pixels across usable years.
+6. In Quick, **Mean NDVI** compares the same valid pixels across usable years.
    **Coverage** shows the valid fraction of the area for each acquisition.
    A dash means unavailable. Missing years are never interpolated.
 7. Leave the viewer open when switching chats to restore the result, layer,
    dates, divider and chart. **Close imagery** returns to boundary editing.
+
+**Detailed analysis** searches each selected year and screens every returned
+Sentinel-2 scene, including partially cloudy scenes. It can take much longer
+and use more bandwidth and disk than Quick. Keep the API running. The plan
+shows monthly progress. Expand each year in the chat result for acquisition
+dates, coverage and gaps. In the map, select a month or compare two monthly
+NDVI maps with the divider. Monthly maps combine multiple dates and have
+no single true-color photograph.
+
+Each location shows the median greenness index across its usable passes
+that month. Coverage is the fraction of the rectangle with at least one
+usable value. A monthly mean summarizes those locations only. It is withheld
+below 80% coverage, for unfinished months or when processing was incomplete.
+Missing months stay blank. Different months can cover different parts of
+the rectangle. These averages alone do not establish long-term change.
+See [processing and evidence](docs/architecture.md#monthly-ndvi) for details.
    Earlier results display their original boundary version. Keep the local
    run directory intact. Reopening uses saved files without a satellite search.
    Archived chats allow viewing without saving new settings.

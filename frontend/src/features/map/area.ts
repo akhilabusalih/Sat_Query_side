@@ -6,7 +6,7 @@ export type Shape = 'Rectangle'|'Polygon'
 export type Boundary = {points:Point[]; shape:Shape; source:'Custom'|'Sample'|'Imported'; confirmed:boolean}
 export const emptyArea:Boundary={points:[],shape:'Rectangle',source:'Custom',confirmed:false}
 export const places:Record<string,Point>={
-  Kochi:[9.973,76.275], Ernakulam:[9.981,76.296], Alappuzha:[9.49,76.35],
+  Mattancherry:[9.958,76.26], Kochi:[9.973,76.275], Ernakulam:[9.981,76.296], Alappuzha:[9.49,76.35],
   Aluva:[10.107,76.35], Thrissur:[10.527,76.214], Thiruvananthapuram:[8.524,76.937],
   Kozhikode:[11.259,75.78], Bengaluru:[12.972,77.594], Mumbai:[19.076,72.878], Delhi:[28.614,77.209]
 }

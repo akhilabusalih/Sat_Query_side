@@ -183,8 +183,11 @@ async def send(chat: UUID, data: Send, actor=Depends(history.local_actor)):
     except HTTPException as exc:
         await asyncio.to_thread(history.rejected, actor, data.run, exc.status_code)
         raise
+    if intent and "answer" in intent:
+        return StreamingResponse(iter([line(delta=intent["answer"], done="complete")]),
+                                 media_type="application/x-ndjson")
     if intent:
-        return StreamingResponse(iter([line(ndvi=intent, delta=orchestration.REPLY, done="complete")]),
+        return StreamingResponse(iter([line(ndvi=intent, delta=orchestration.reply(intent), done="complete")]),
                                  media_type="application/x-ndjson")
     return StreamingResponse(generate(actor, chat, data.run, context(body, pairs)),
                              media_type="application/x-ndjson", headers={"Cache-Control":"no-store"})

@@ -102,9 +102,9 @@ planning and approval. Earlier attempts remain in map history. The latest
 linked plan drives the chat card. Running plans poll until a terminal state.
 Results come from the saved viewer evidence. The model does not write
 measurements or trigger decisions. Matching suggestions check the most
-recent 25 plans in this chat for the same version and annual range.
+recent 25 plans in this chat for the same version, analysis mode and year range.
 
-### Manual annual NDVI analysis
+### Manual NDVI analysis
 
 [Migration 003](../src/satquery/server/migrations/versions/003_analysis.py)
 creates three append-only PostgreSQL tables. A plan references the immutable
@@ -115,7 +115,7 @@ The result references the run UUID. Chat reply IDs remain separate.
 
 | Operation | Behavior |
 | --- | --- |
-| POST /api/chats/{chat}/analyses | Validate area_version, start_year and end_year against a saved rectangle. No imagery request. |
+| POST /api/chats/{chat}/analyses | Validate mode (quick by default or detailed), area_version, start_year and end_year against a saved rectangle. No imagery request. |
 | POST /api/chats/{chat}/analyses/{plan}/decision | Accept only a boolean approve. Lock the owned chat and revalidate the current area UUID and workflow settings before approval. |
 | GET /api/chats/{chat}/analyses | List 25 plans newest first with offset pagination, original geometry, decision, execution status and outcome. |
 
@@ -128,6 +128,34 @@ run directory. These local files are ordinary copies. PostgreSQL protects
 the authoritative records from routine edits. Reopening a run neither
 retrieves imagery nor changes the current map. CLI and Streamlit runs remain
 independent of this chat approval flow.
+
+### Monthly NDVI
+
+The detailed mode registers [monthly_vegetation v1.0](../src/satquery/monthly.py)
+separately from the annual workflow. It uses the same rectangle and year limits.
+Earth Search queries span each full UTC calendar year. Follow next links on
+the provider search endpoint and deduplicate by scene ID. Failed, cyclic or
+truncated searches (including the 100-page safety limit) flag the year as
+incomplete. Keep readable scenes and identify individual failures. Reuse
+validated grid-specific band caches. Skip red and near-infrared reads when
+the scene classification layer has no valid pixels in classes 4, 5 or 6.
+
+Compute NDVI after reflectance correction and numerical checks. For each
+UTC day, platform and relative orbit (exact timestamp fallback), take the
+first valid value in scene ID order at overlaps. Calculate a per-cell median
+across passes, one month at a time. One valid pass suffices for a mapped
+cell. A mean of the monthly medians is available only for closed months with
+at least 80% valid area and no known catalogue or read gaps. This is a
+coverage rule, not an accuracy estimate. There is no interpolation, seasonal
+adjustment or common-area trend calculation in detailed mode.
+
+Each run saves monthly/run.json with searches, sources, acquisition times,
+quality outcomes and a complete calendar. Under monthly/months each usable
+month has NDVI, pass counts and valid-mask GeoTIFFs plus a display PNG.
+PostgreSQL stores compact month summaries and available_periods. The saved
+viewer uses YYYYMM integers for the left/right selections and the NDVI
+layer only. The overlay URL ends in /{YYYYMM}/ndvi. Annual runs retain
+their existing year keys, imagery and approval snapshots.
 
 ### Saved result viewer
 
@@ -174,3 +202,67 @@ Bind local services to loopback. Later, verify Supabase Auth tokens in the ident
 - Persistence — restart both services and reopen chats in order. Test that a second actor cannot read or modify another actor's chats.
 - Model integration — switch chats during generation, interrupt a reply and reopen the original conversation. Check that no reply is misplaced or regenerated.
 - After each task, update the project log, refresh Graphify and check the affected entries.
+
+### Building history
+
+The registered building_history v1.0 workflow uses mode buildings in the
+existing plan, decision and replay endpoints. The legacy ndvi JSON field
+also carries building intents with this explicit mode. The server freezes
+the local endpoint dates, grids and SHA-256 fingerprints at review and checks
+them again before execution. Google fallback and cross-check are both
+disclosed at review. No paid imagery search or implicit year substitution.
+
+[Building workflow](../src/satquery/buildings.py) reads Google Open Buildings
+Temporal v1 fractional counts and presence. It sums native fractional cells
+inside the rectangle only at full coverage. A 4 m average presence layer and
+mask are saved separately for display. The Google series covers the entire
+rectangle. An aligned pair triggers MCI inference on one 128 m square.
+Compare endpoint scores on the chip grid, grouping 8 × 8 native cells into
+4 m blocks. Require all samples valid at both endpoints. Flag a Google
+signal for a mean score crossing from ≤0.3 to ≥0.7 or vice versa. Flag MCI
+when any pixel has class 2. Report shared and source-only counts and the
+total comparable blocks. These heuristic thresholds have no local accuracy
+calibration. Dates, alignment and model behavior differ. Missing endpoints
+withhold comparison and failure in one branch preserves the other.
+
+PostgreSQL retains the approved snapshot and compact summaries. Per-run
+buildings/run.json, masks, display PNGs, presence rasters and optional MCI
+artifacts stay local. The presence viewer uses annual keys and is restricted
+to building runs. The pilot cache under outputs/building-pilot is optional.
+
+### Presence comparisons
+
+The shared workspace exposes a conversation slot to trusted change views
+in frontend/src/features/map/changeViews.tsx. The building view supplies
+periods, legend, controls and evidence inspection. Display options and
+selected rank use the existing versioned map save. Settings open closed.
+The cell inspector is transient. A different area clears the active viewer.
+The original run and approvals remain available independently.
+
+GET /api/chats/{chat}/analyses/{run}/changes requires chronological start
+and end years. The server checks ownership and the saved run, validates
+the 4 m projected grid, and checks SHA-256 fingerprints for new products.
+Existing full-coverage observations have no original fingerprints. Legacy
+partial observations are withheld. New runs mark cells touched by invalid
+native samples unsupported. The comparison excludes a one-cell perimeter
+to avoid partial edges. Grid percentages use cell centres inside the AOI.
+A valid cell is not a verified building footprint. Do not infer event dates,
+construction, demolition, or positional accuracy from a score difference.
+
+The API calculates common-cell means, later minus earlier scores and
+study-grid shares before projecting an RGBA overlay to Web Mercator.
+With lat and lon it returns a cell reading. The display cutoff changes
+shares and optional exploratory groups, never the original scores.
+The visible flag bits are missing, below filter, decrease and increase.
+At a zero cutoff exact zeros stay neutral. Hotspots use four-neighbour
+connectivity, at least four cells and rank by projected cell area. Missing
+cells are outside each polygon, so within-group coverage is 100% by
+definition. More than 60,000 class boundary transitions withholds grouping.
+These defaults have no independent calibration.
+
+Views are derived on demand from retained files. The audit event stores
+a reference, algorithm version, area version, analysis run, input digests,
+cutoff and computed summaries. A region citation resolves in its own chat
+against that saved event without Ollama or re-running imagery acquisition.
+Display changes discard obsolete responses but cannot interrupt an already
+running server calculation. No external geocoder or extra tile provider.
